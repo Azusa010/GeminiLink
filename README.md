@@ -86,8 +86,9 @@ winget install --id Cloudflare.cloudflared
 `apps/agent-client` 中的 Tauri 桌面客户端使用 polling-v1 协议显示 ChatGPT 式时间线：客户端把用户消息写入 `/api/agent/messages`，再轮询 `/api/agent/events?after=<cursor>&limit=100`。Gemini Task 通过 `gemini-skill` 中的 CLI 轮询同一事件流、执行文件/命令操作，并用 `POST /api/agent/events` 把 assistant 回复和 operation 状态写回客户端。
 
 - 事件流是内存中的共享总线，默认保留最近 1000 条；服务重启后清空。
-- cursor 是单调递增整数；响应包含 `has_more`、`reset`、`oldest_cursor` 和 `latest_cursor`。
+- cursor 是单调递增整数；响应包含 `has_more`、`reset`、`oldest_cursor` 和 `latest_cursor`；`after=latest` 可用于新 Agent 跳过历史、避免重启后重放旧指令。
 - 事件和批量响应都有大小上限，operation 的 `output/detail/summary` 会自动截断，避免单批响应超过桌面客户端代理限制。
+- 当前任何有效 Bearer token 都可以读写 Agent 事件总线；不要把 token 发给不可信客户端。若未来需要对外发放只读 token，应先拆分 agent-write 权限。
 - GeminiLink 本身不内置 LLM；它提供可靠队列/事件总线，真正的推理与操作由使用 `gemini-skill` 的 Gemini Task 完成。
 
 ## License

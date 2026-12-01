@@ -120,7 +120,7 @@ def main() -> None:
     p_cancel.add_argument("job_id")
 
     p_agent_events = sub.add_parser("agent-events", help="Poll the shared agent event stream")
-    p_agent_events.add_argument("--after", default="0")
+    p_agent_events.add_argument("--after", default="latest", help="Cursor to poll after, or 'latest' to skip history")
     p_agent_events.add_argument("--limit", type=int, default=100)
 
     p_agent_reply = sub.add_parser("agent-reply", help="Append an assistant message event")
@@ -238,7 +238,7 @@ def main() -> None:
             operation["output"] = args.output
         body = {
             "type": "operation",
-            "content": args.summary or f"{args.action} {args.target}",
+            "content": f"{args.action} {args.target}",
             "status": args.status,
             "operation": operation,
         }

@@ -219,9 +219,67 @@ fn truncate_utf8(value: &str, max_bytes: usize) -> String {
     format!("{}… [truncated {} bytes]", &value[..end], value.len() - end)
 }
 
+const AGENT_STATUSES: &[&str] = &[
+    "ok",
+    "submitted",
+    "running",
+    "completed",
+    "conflict",
+    "failed",
+    "cancelled",
+    "timed_out",
+];
+
+fn valid_created_at(value: Option<String>) -> Result<String, String> {
+    let Some(value) = value.filter(|value| !value.trim().is_empty()) else {
+        return Ok(now_iso());
+    };
+    if value.len() > 64 || chrono::DateTime::parse_from_rfc3339(&value).is_err() {
+        return Err("created_at must be a valid RFC3339/ISO-8601 timestamp".to_string());
+    }
+    Ok(value)
+}
+
+fn valid_status(value: Option<String>) -> Result<String, String> {
+    let value = value
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "ok".to_string());
+    if value.len() > 64 || !AGENT_STATUSES.contains(&value.as_str()) {
+        return Err(format!(
+            "status must be one of: {}",
+            AGENT_STATUSES.join(", ")
+        ));
+    }
+    Ok(value)
+}
+
 fn bounded_operation(mut operation: Value) -> Result<Value, String> {
     if !operation.is_object() {
         return Err("operation must be an object".to_string());
+    }
+    for key in ["action", "target"] {
+        if operation
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .is_none()
+        {
+            return Err(format!("operation.{} must be a non-empty string", key));
+        }
+    }
+
+    if let Some(value) = operation.get("status") {
+        let Some(status) = value.as_str() else {
+            return Err("operation.status must be a string".to_string());
+        };
+        if !AGENT_STATUSES.contains(&status) {
+            return Err(format!(
+                "operation.status must be one of: {}",
+                AGENT_STATUSES.join(", ")
+            ));
+        }
     }
 
     for key in ["output", "detail", "summary"] {
@@ -286,12 +344,13 @@ fn message_event(req: AgentMessageRequest) -> Result<AgentEvent, String> {
         ));
     }
     let id = valid_id(req.id, "user-message")?;
+    let created_at = valid_created_at(req.created_at)?;
     let event = base_event(
         id,
         "message",
         "user",
         content,
-        req.created_at,
+        Some(created_at),
         Some("submitted".to_string()),
         None,
     );
@@ -311,13 +370,15 @@ fn agent_event(req: AgentEventRequest) -> Result<AgentEvent, String> {
             if content.trim().is_empty() {
                 return Err("Agent message content must not be empty".to_string());
             }
+            let created_at = valid_created_at(req.created_at)?;
+            let status = valid_status(req.status)?;
             Ok(base_event(
                 id,
                 "message",
                 "assistant",
                 content,
-                req.created_at,
-                req.status,
+                Some(created_at),
+                Some(status),
                 None,
             ))
         }
@@ -332,13 +393,15 @@ fn agent_event(req: AgentEventRequest) -> Result<AgentEvent, String> {
                 MAX_MESSAGE_BYTES,
                 "Operation content",
             )?;
+            let created_at = valid_created_at(req.created_at)?;
+            let status = valid_status(req.status)?;
             Ok(base_event(
                 id,
                 "operation",
                 "assistant",
                 content,
-                req.created_at,
-                req.status,
+                Some(created_at),
+                Some(status),
                 Some(operation),
             ))
         }
@@ -427,13 +490,18 @@ pub async fn get_agent_events(
     let Some(token) = authenticate(&headers, &state.config.tokens) else {
         return err_json(StatusCode::UNAUTHORIZED, "Invalid or missing Bearer token");
     };
-    let after = match query.after.as_deref().unwrap_or("0").parse::<u64>() {
-        Ok(value) => value,
-        Err(_) => {
-            return err_json(
-                StatusCode::BAD_REQUEST,
-                "Query parameter 'after' must be an unsigned integer cursor",
-            )
+    let raw_after = query.after.as_deref().unwrap_or("0");
+    let after = if raw_after == "latest" {
+        u64::MAX
+    } else {
+        match raw_after.parse::<u64>() {
+            Ok(value) => value,
+            Err(_) => {
+                return err_json(
+                    StatusCode::BAD_REQUEST,
+                    "Query parameter 'after' must be an unsigned integer cursor or 'latest'",
+                )
+            }
         }
     };
     let page = state
@@ -508,6 +576,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn future_cursor_is_clamped_to_latest_without_replay() {
+        let store = AgentStore::new();
+        store.append(test_event("one", "hello")).await;
+        store.append(test_event("two", "world")).await;
+
+        let page = store.events_after(u64::MAX, 100).await;
+        assert_eq!(page.cursor, 2);
+        assert!(page.events.is_empty());
+        assert!(!page.reset);
+        assert!(!page.has_more);
+    }
+
+    #[tokio::test]
     async fn eviction_marks_reset_and_returns_retained_events() {
         let store = AgentStore::new();
         for index in 0..(AGENT_EVENT_CAPACITY + 2) {
@@ -570,6 +651,39 @@ mod tests {
             content: None,
             created_at: None,
             status: None,
+            operation: None,
+        })
+        .is_err());
+
+        assert!(agent_event(AgentEventRequest {
+            id: None,
+            kind: "operation".into(),
+            role: None,
+            content: None,
+            created_at: None,
+            status: None,
+            operation: Some(json!({})),
+        })
+        .is_err());
+
+        assert!(agent_event(AgentEventRequest {
+            id: None,
+            kind: "message".into(),
+            role: Some("assistant".into()),
+            content: Some("done".into()),
+            created_at: Some("not-a-date".into()),
+            status: None,
+            operation: None,
+        })
+        .is_err());
+
+        assert!(agent_event(AgentEventRequest {
+            id: None,
+            kind: "message".into(),
+            role: Some("assistant".into()),
+            content: Some("done".into()),
+            created_at: None,
+            status: Some("definitely-not-a-status".into()),
             operation: None,
         })
         .is_err());
@@ -672,6 +786,7 @@ mod tests {
         assert_eq!(post_reply.status(), StatusCode::ACCEPTED);
 
         let events_response = app
+            .clone()
             .oneshot(
                 Request::builder()
                     .uri("/api/agent/events?after=0&limit=10")
@@ -682,11 +797,31 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(events_response.status(), StatusCode::OK);
-        let body = to_bytes(events_response.into_body(), usize::MAX).await.unwrap();
+        let body = to_bytes(events_response.into_body(), usize::MAX)
+            .await
+            .unwrap();
         let payload: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(payload["cursor"], 2);
         assert_eq!(payload["events"].as_array().unwrap().len(), 2);
         assert_eq!(payload["events"][0]["id"], "user-http-1");
         assert_eq!(payload["events"][1]["id"], "assistant-http-1");
+
+        let latest_response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/agent/events?after=latest&limit=1")
+                    .header("authorization", format!("Bearer {}", secret))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(latest_response.status(), StatusCode::OK);
+        let body = to_bytes(latest_response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let payload: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(payload["cursor"], 2);
+        assert!(payload["events"].as_array().unwrap().is_empty());
     }
 }

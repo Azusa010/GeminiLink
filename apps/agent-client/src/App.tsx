@@ -93,6 +93,7 @@ function App() {
   let previewSeeded = false
   let pollingInFlight = false
   let configurationError = ""
+  let streamGapNotice = ""
   const seenEvents = createRecentEventCache()
 
   function patchItem(id: string, patch: Partial<ChatItem>) {
@@ -123,12 +124,13 @@ function App() {
     }
   }
 
-  function enterLive() {
-    if (mode() === "live") return
-    previewSeeded = false
-    setItems((list) => list.filter((item) => item.status !== "preview"))
-    setMode("live")
-    setNotice("")
+  function enterLive(message = "") {
+    if (mode() !== "live") {
+      previewSeeded = false
+      setItems((list) => list.filter((item) => item.status !== "preview"))
+      setMode("live")
+    }
+    setNotice(message)
   }
 
   async function refreshStatus() {
@@ -157,17 +159,38 @@ function App() {
   async function pollOnce(): Promise<PollResult> {
     if (paused()) return { kind: "paused" }
     try {
-      const data = await apiFetch<{ cursor?: string | number; events?: unknown[] }>(
-        config(),
-        `${AGENT_API.events}?after=${encodeURIComponent(cursor())}&limit=100`,
-      )
-      if (data.cursor !== undefined) setCursor(String(data.cursor))
-      const converted = (data.events || [])
-        .filter((raw) => seenEvents.add(eventKey(raw)))
-        .map(toChatItem)
-        .filter((item): item is ChatItem => Boolean(item))
-      if (converted.length) setItems((list) => [...list, ...converted])
-      return { kind: "live" }
+      let streamReset = false
+      let hasMore = false
+      let pages = 0
+      do {
+        const data = await apiFetch<{
+          cursor?: string | number
+          events?: unknown[]
+          has_more?: boolean
+          reset?: boolean
+        }>(
+          config(),
+          `${AGENT_API.events}?after=${encodeURIComponent(cursor())}&limit=100`,
+        )
+        if (data.reset && !streamReset) {
+          streamReset = true
+          streamGapNotice = "事件流发生断档：部分离线期间的事件已被服务端淘汰，当前显示的是可恢复的最近事件。"
+          setItems([])
+          seenEvents.clear()
+        }
+        if (data.cursor !== undefined) setCursor(String(data.cursor))
+        const converted = (data.events || [])
+          .filter((raw) => seenEvents.add(eventKey(raw)))
+          .map(toChatItem)
+          .filter((item): item is ChatItem => Boolean(item))
+        if (converted.length) setItems((list) => [...list, ...converted])
+        hasMore = data.has_more === true
+        pages += 1
+      } while (hasMore && pages < 10 && !paused())
+      return {
+        kind: "live",
+        message: streamGapNotice || undefined,
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       return { kind: isMissingEndpoint(error) ? "preview" : "error", message }
@@ -181,7 +204,7 @@ function App() {
       await refreshStatus()
       const result = await pollOnce()
       if (result.kind === "paused" || paused()) return
-      if (result.kind === "live") enterLive()
+      if (result.kind === "live") enterLive(result.message)
       else if (result.kind === "preview") enterPreview()
       else {
         setMode("offline")
@@ -227,6 +250,7 @@ function App() {
     if (normalized.baseUrl !== config().baseUrl) {
       setCursor("0")
       seenEvents.clear()
+      streamGapNotice = ""
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
     setConfig(normalized)
