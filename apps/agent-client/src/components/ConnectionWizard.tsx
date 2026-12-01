@@ -232,13 +232,13 @@ export function ConnectionWizard(props: {
       if (next) openWizard()
       else closeWizard()
     }}>
-      <DialogTrigger class="connection-wizard-trigger inline-flex h-7 items-center rounded-lg px-2.5 text-xs font-medium transition">
+      <DialogTrigger class="editorial-button connection-wizard-trigger inline-flex h-9 shrink-0 items-center px-3 text-xs font-black">
         连接向导
       </DialogTrigger>
-      <DialogContent class="connection-wizard max-h-[min(42rem,calc(100vh-2rem))] overflow-y-auto sm:max-w-xl">
+      <DialogContent class="connection-wizard hard-card max-h-[min(42rem,calc(100vh-2rem))] overflow-y-auto border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] ring-[var(--line)] sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>启动和连接向导</DialogTitle>
-          <DialogDescription class="connection-wizard-muted">
+          <DialogTitle class="editorial-display text-3xl font-extrabold text-[var(--ink)]">启动和连接向导</DialogTitle>
+          <DialogDescription class="connection-wizard-muted font-semibold text-[var(--muted)]">
             {STEPS[step()].description} 不修改 geminilink.json，也不代替现有启动脚本。
           </DialogDescription>
         </DialogHeader>
@@ -257,11 +257,11 @@ export function ConnectionWizard(props: {
           <div class="space-y-3">
             <label class="block">
               <span class="mb-1.5 block text-xs font-medium">Bridge URL</span>
-              <Input value={baseUrl()} onInput={(event) => setBaseUrl(event.currentTarget.value)} placeholder="http://127.0.0.1:18790" autocomplete="off" />
+              <Input value={baseUrl()} onInput={(event) => setBaseUrl(event.currentTarget.value)} placeholder="http://127.0.0.1:18790" autocomplete="off" class="border-2 border-[var(--line)] bg-[var(--paper-soft)] text-[var(--ink)] shadow-none" />
             </label>
             <label class="block">
               <span class="mb-1.5 block text-xs font-medium">Access token</span>
-              <Input value={token()} type="password" autocomplete="off" onInput={(event) => setToken(event.currentTarget.value)} placeholder="留空时可从本机控制台填入" />
+              <Input value={token()} type="password" autocomplete="off" onInput={(event) => setToken(event.currentTarget.value)} placeholder="留空时可从本机控制台填入" class="border-2 border-[var(--line)] bg-[var(--paper-soft)] text-[var(--ink)] shadow-none" />
             </label>
             <div class="flex items-center gap-2">
               <Button type="button" size="sm" variant="outline" disabled={probing()} onClick={() => void detect()}>
@@ -314,8 +314,8 @@ export function ConnectionWizard(props: {
             <div class="space-y-2">
               <div class="text-xs font-medium">准备一段可粘贴的 root</div>
               <div class="grid gap-2 sm:grid-cols-[8rem_1fr]">
-                <Input value={draftAlias()} aria-label="目录别名" onInput={(event) => setDraftAlias(event.currentTarget.value)} placeholder="alias" />
-                <Input value={draftPath()} aria-label="目录路径" onInput={(event) => setDraftPath(event.currentTarget.value)} placeholder="C:\Projects\my-app-gemini" />
+                <Input value={draftAlias()} aria-label="目录别名" onInput={(event) => setDraftAlias(event.currentTarget.value)} placeholder="alias" class="border-2 border-[var(--line)] bg-[var(--paper-soft)] text-[var(--ink)] shadow-none" />
+                <Input value={draftPath()} aria-label="目录路径" onInput={(event) => setDraftPath(event.currentTarget.value)} placeholder="C:\Projects\my-app-gemini" class="border-2 border-[var(--line)] bg-[var(--paper-soft)] text-[var(--ink)] shadow-none" />
               </div>
               <label class="flex items-center gap-2 text-[11px]">
                 <input type="checkbox" checked={draftReadOnly()} onChange={(event) => setDraftReadOnly(event.currentTarget.checked)} />

@@ -1,52 +1,85 @@
 import { For, Show } from "solid-js"
-import type { AuditInfo, BridgeMode, BridgeStatus } from "@ui/lib/types"
-import { Badge } from "@ui/components/ui/badge"
+import type { AuditInfo, BridgeMode, BridgeStatus, RootInfo } from "@ui/lib/types"
+import { cursorLabel, deviceLabel, tunnelLabel } from "@ui/lib/statusText"
 
-export function Inspector(props: { status: BridgeStatus | null; mode: BridgeMode }) {
+function rootsOf(status: BridgeStatus | null): RootInfo[] {
+  return (status?.tokens ?? []).flatMap((token) => token.roots ?? [])
+}
+
+function auditDot(status: string | undefined) {
+  const value = (status || "").toLowerCase()
+  if (["ok", "completed", "success"].includes(value)) return "bg-[var(--good)]"
+  if (["failed", "error", "timed_out"].includes(value)) return "bg-[var(--bad)]"
+  return "bg-[var(--warn)]"
+}
+
+export function Inspector(props: { status: BridgeStatus | null; mode: BridgeMode; cursor?: string; polling?: boolean; class?: string }) {
   const audits = () => (props.status?.recent_audit ?? []).slice(0, 6)
-  const healthWidth = () => ({ live: "78%", preview: "52%", checking: "36%", paused: "30%", offline: "14%" })[props.mode]
-  const healthText = () => ({ live: "Polling healthy", preview: "Preview mode", checking: "Checking bridge", paused: "Polling paused", offline: "Bridge offline" })[props.mode]
-  const healthClass = () => props.mode === "live" ? "text-emerald-300" : props.mode === "offline" ? "text-red-300" : "text-yellow-200"
-  return (
-    <aside class="hidden h-full w-[256px] shrink-0 border-l border-white/5 bg-[#0c1119] xl:block">
-      <div class="p-5">
-        <div class="text-[10px] font-bold tracking-[0.14em] text-slate-500">BRIDGE CONTEXT</div>
-        <div class="mt-3 rounded-2xl border border-white/5 bg-[#101722] p-4">
-          <div class="text-xs font-semibold text-slate-200">连接健康度</div>
-          <div class="mt-1.5 text-[10px] text-slate-500">{props.status ? "Bridge status connected" : "等待 Bridge 状态"}</div>
-          <div class="mt-3 h-1.5 rounded-full bg-slate-800">
-            <div class="h-full rounded-full bg-emerald-400 transition-all" style={{ width: healthWidth() }} />
-          </div>
-          <div class={`mt-2 text-[10px] font-medium ${healthClass()}`}>{healthText()}</div>
-        </div>
+  const roots = () => rootsOf(props.status)
+  const healthWidth = () => ({ live: "86%", preview: "58%", checking: "38%", paused: "30%", offline: "14%" })[props.mode]
+  const healthText = () => ({ live: "polling healthy", preview: "preview mode", checking: "checking bridge", paused: "polling paused", offline: "bridge offline" })[props.mode]
+  const healthColor = () => ({ live: "var(--good)", preview: "var(--warn)", checking: "var(--accent-3)", paused: "var(--faint)", offline: "var(--bad)" })[props.mode]
 
-        <div class="mt-6 text-[10px] font-bold tracking-[0.14em] text-slate-500">OPERATIONS</div>
-        <div class="mt-3 rounded-2xl border border-white/5 bg-[#101722] p-2">
-          <Show when={audits().length > 0} fallback={<div class="p-3 text-[11px] text-slate-500">暂无操作。文件读写、patch、search 和 exec 会显示在这里。</div>}>
-            <For each={audits()}>
-              {(audit: AuditInfo) => (
-                <div class="border-b border-white/5 px-2 py-2.5 last:border-0">
-                  <div class="flex items-center gap-2">
-                    <span class={`size-1.5 rounded-full ${audit.status === "ok" ? "bg-emerald-300" : "bg-yellow-300"}`} />
-                    <span class="min-w-0 flex-1 truncate text-[11px] font-medium text-slate-300">{audit.action} · {audit.target}</span>
+  return (
+    <section data-inspector class={`relative z-10 shrink-0 overflow-y-auto border-2 border-[var(--line)] bg-[var(--paper)] p-3.5 text-[var(--ink)] shadow-[6px_7px_0_var(--shadow)] ${props.class ?? "max-h-[min(240px,34vh)]"}`}>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <div class="editorial-mono text-[9px] font-black text-[var(--accent-2)]">BRIDGE SIGNAL</div>
+          <div data-field="health" class="mt-1.5 text-sm font-black">{healthText()}</div>
+          <div class="mt-2 h-2 border border-[var(--line)] bg-[var(--paper-soft)]">
+            <div data-field="health-bar" class="h-full transition-all" style={{ width: healthWidth(), background: healthColor() }} />
+          </div>
+        </div>
+        <div class="min-w-0 text-[10px] font-semibold leading-4 text-[var(--muted)]">
+          <div class="editorial-mono text-[9px] font-black text-[var(--accent-2)]">CONNECTION</div>
+          <div data-field="device" class="mt-1.5 break-words">设备：{deviceLabel(props.status)}</div>
+          <div data-field="tunnel" class="break-words">隧道：{tunnelLabel(props.status)}</div>
+          <Show when={props.cursor !== undefined}>
+            <div data-field="cursor" class="break-all">轮询：{cursorLabel(props.cursor || "", props.polling !== false)}</div>
+          </Show>
+          <div>Token 不明文展示 · path guard</div>
+        </div>
+      </div>
+
+      <div class="mt-3 grid grid-cols-2 gap-3 border-t border-[var(--soft-line)] pt-3">
+        <div class="min-w-0">
+          <div class="editorial-mono text-[9px] font-black text-[var(--accent-2)]">RECENT OPERATIONS</div>
+          <Show when={audits().length > 0} fallback={<div class="mt-1.5 text-[10px] font-semibold text-[var(--muted)]">暂无操作。</div>}>
+            <div class="mt-1.5 space-y-1">
+              <For each={audits()}>
+                {(audit: AuditInfo) => (
+                  <div data-field="audit" class="text-[10px] font-bold">
+                    <div class="flex min-w-0 items-center gap-1.5">
+                      <span class={`size-1.5 shrink-0 rounded-full ${auditDot(audit.status)}`} />
+                      <span class="min-w-0 flex-1 break-words">{audit.action} · {audit.target}</span>
+                    </div>
+                    <div data-field="audit-status" class="pl-3 text-[9px] font-semibold text-[var(--muted)]">{audit.status} · {audit.duration_ms ?? 0}ms</div>
                   </div>
-                  <div class="mt-1 pl-3.5 text-[10px] text-slate-500">{audit.status} · {audit.duration_ms ?? 0}ms</div>
-                </div>
-              )}
-            </For>
+                )}
+              </For>
+            </div>
           </Show>
         </div>
 
-        <div class="mt-6 text-[10px] font-bold tracking-[0.14em] text-slate-500">SECURITY</div>
-        <div class="mt-3 rounded-2xl border border-white/5 bg-[#101722] p-4">
-          <div class="text-xs font-semibold text-slate-200">Token 不明文展示</div>
-          <div class="mt-1 text-[10px] leading-4 text-slate-500">仅保存在本地客户端配置中</div>
-          <div class="mt-3 flex gap-2">
-            <Badge variant="outline" class="border-emerald-400/20 bg-emerald-400/10 text-emerald-200">path guard</Badge>
-            <Badge variant="outline" class="border-indigo-400/20 bg-indigo-400/10 text-indigo-200">read-only</Badge>
-          </div>
+        <div class="min-w-0">
+          <div class="editorial-mono text-[9px] font-black text-[var(--accent-2)]">WORKSPACE ROOTS</div>
+          <Show when={roots().length > 0} fallback={<div class="mt-1.5 text-[10px] font-semibold text-[var(--muted)]">等待授权目录。</div>}>
+            <div class="mt-1.5 space-y-1.5">
+              <For each={roots()}>
+                {(root) => (
+                  <div class="border border-[var(--soft-line)] bg-[var(--paper-soft)] px-2 py-1.5">
+                    <div class="flex items-center justify-between gap-2 text-[10px] font-black">
+                      <span class="break-words">{root.alias}</span>
+                      <span class="shrink-0 text-[9px] uppercase text-[var(--muted)]">{root.read_only ? "read only" : "writable"}</span>
+                    </div>
+                    <div data-field="root-path" class="mt-0.5 break-all font-mono text-[9px] leading-4 text-[var(--muted)]">{root.path}</div>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
         </div>
       </div>
-    </aside>
+    </section>
   )
 }

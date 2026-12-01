@@ -3,13 +3,92 @@
 @import "tailwindcss";
 @import "./solid-ui.css";
 
+:root {
+  color-scheme: light;
+  --bg: #6d28d9;
+  --bg-deep: #4c1d95;
+  --paper: #fffaf2;
+  --paper-soft: #f4efe7;
+  --paper-strong: #ffffff;
+  --ink: #111827;
+  --muted: #6f6a64;
+  --faint: #9a938b;
+  --line: #111827;
+  --soft-line: rgba(17, 24, 39, 0.13);
+  --shadow: #111827;
+  --accent: #ff4fc3;
+  --accent-2: #7c3aed;
+  --accent-3: #38bdf8;
+  --good: #18b26b;
+  --warn: #f5b301;
+  --bad: #f04452;
+  --assistant-bg: #f4efe7;
+  --user-bg: #111827;
+  --user-text: #ffffff;
+  --composer-bg: #111827;
+  --composer-text: #ffffff;
+  --hero-text: #ffffff;
+  --hero-muted: rgba(255, 255, 255, 0.76);
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper);
+  --card-foreground: var(--ink);
+  --popover: var(--paper);
+  --popover-foreground: var(--ink);
+  --primary: #4c1d95;
+  --primary-foreground: #fffaf2;
+  --secondary: var(--paper-soft);
+  --secondary-foreground: var(--ink);
+  --muted-foreground: var(--muted);
+  --accent-foreground: var(--ink);
+  --destructive: var(--bad);
+  --border: var(--line);
+  --input: var(--soft-line);
+  --ring: #5b21b6;
+  --sidebar: var(--paper);
+  --sidebar-foreground: var(--ink);
+  --sidebar-border: var(--line);
+  --sidebar-ring: #5b21b6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #2a0b56;
+    --bg-deep: #12031f;
+    --paper: #241235;
+    --paper-soft: #321b47;
+    --paper-strong: #3a204f;
+    --ink: #fff7fb;
+    --muted: #c8b9d6;
+    --faint: #967fa9;
+    --line: rgba(255, 247, 251, 0.9);
+    --soft-line: rgba(255, 247, 251, 0.16);
+    --shadow: #07010d;
+    --accent: #ff5bc8;
+    --accent-2: #a78bfa;
+    --accent-3: #67e8f9;
+    --assistant-bg: #321b47;
+    --user-bg: #fff2fb;
+    --user-text: #1b0a29;
+    --composer-bg: #090314;
+    --composer-text: #ffffff;
+    --hero-text: #ffffff;
+    --hero-muted: rgba(255, 255, 255, 0.7);
+    --primary: #ddd6fe;
+    --primary-foreground: #1b0a29;
+    --ring: #ddd6fe;
+    --sidebar-ring: #ddd6fe;
+  }
+}
+
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #080c12;
+  background: var(--bg-deep);
 }
 
 body {
@@ -18,7 +97,7 @@ body {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+  scrollbar-color: color-mix(in srgb, var(--ink) 28%, transparent) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -28,9 +107,117 @@ body {
 
 ::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.22);
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
 }
 
 ::selection {
-  background: rgba(124, 140, 255, 0.28);
+  background: color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+.editorial-app {
+  position: relative;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 8% 88%, color-mix(in srgb, var(--accent-3) 16%, transparent), transparent 32%),
+    radial-gradient(circle at 86% 8%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 30%),
+    linear-gradient(135deg, var(--bg), var(--bg-deep));
+}
+
+.editorial-app::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.2;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.45) 1px, transparent 1.4px);
+  background-size: 18px 18px;
+  mask-image: linear-gradient(100deg, black 0%, transparent 52%);
+}
+
+.editorial-display {
+  font-family: "Space Grotesk Variable", "Geist Variable", "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  letter-spacing: -0.065em;
+}
+
+.ops-column {
+  container-type: inline-size;
+}
+
+.editorial-hero {
+  margin-top: 1.35rem;
+  font-size: clamp(1.85rem, 11cqi, 4.7rem);
+  line-height: 0.94;
+}
+
+.editorial-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  letter-spacing: 0.12em;
+}
+
+.halftone-pink {
+  background-image: radial-gradient(circle, var(--accent) 1.75px, transparent 2.1px);
+  background-size: 12px 12px;
+}
+
+.halftone-cyan {
+  background-image: radial-gradient(circle, var(--accent-3) 1.35px, transparent 1.8px);
+  background-size: 10px 10px;
+}
+
+.halftone-ink {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 62%, transparent) 1.2px, transparent 1.6px);
+  background-size: 9px 9px;
+}
+
+.hard-card {
+  border: 2px solid var(--line);
+  box-shadow: 10px 12px 0 var(--shadow);
+}
+
+.soft-card {
+  border: 1px solid var(--soft-line);
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+}
+
+.text-muted-editorial {
+  color: var(--muted);
+}
+
+.brand-gradient {
+  color: #ffffff;
+  background: linear-gradient(135deg, #be185d 0%, #6d28d9 55%, #3730a3 100%);
+}
+
+[data-slot="button"][data-variant="ghost"]:not(.editorial-button):hover,
+[data-slot="button"][data-variant="outline"]:not(.editorial-button):hover {
+  background: var(--paper-soft);
+  color: var(--ink);
+}
+
+.editorial-button {
+  border: 1.5px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 3px 4px 0 var(--shadow);
+  transition: transform 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.editorial-button:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 5px 0 var(--shadow);
+}
+
+.editorial-button:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 2px 0 var(--shadow);
+}
+
+textarea,
+input {
+  color: var(--ink);
+}
+
+textarea::placeholder,
+input::placeholder {
+  color: var(--faint);
 }

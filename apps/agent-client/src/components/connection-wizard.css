@@ -7,7 +7,8 @@
 .connection-wizard {
   color: var(--ink, var(--popover-foreground)) !important;
   background: var(--paper, var(--popover)) !important;
-  border: 1px solid var(--line, var(--border));
+  border: 2px solid var(--line, var(--border));
+  box-shadow: 10px 12px 0 var(--shadow, transparent);
 }
 
 .connection-wizard-muted {
@@ -21,10 +22,11 @@
 
 .connection-wizard-trigger {
   color: var(--ink, var(--foreground));
-  background: color-mix(in srgb, var(--paper, transparent) 86%, transparent);
-  border: 1px solid var(--line, var(--border));
+  background: var(--paper, var(--background));
+  border: 1.5px solid var(--line, var(--border));
+  box-shadow: 3px 4px 0 var(--shadow, transparent);
 }
 
 .connection-wizard-trigger:hover {
-  background: var(--paper-soft, var(--muted));
+  background: var(--paper, var(--muted));
 }
