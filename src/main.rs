@@ -99,7 +99,7 @@ async fn main() {
     let state = Arc::new(AppState {
         audit: AuditLogger::new(cfg.audit_log_path.clone()),
         exec: ExecManager::new(),
-        agent: AgentStore::new(),
+        agent: AgentStore::open(cfg.agent_event_log_path.clone()),
         tunnel: tunnel_state.clone(),
         config: cfg,
     });

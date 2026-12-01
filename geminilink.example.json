@@ -2,6 +2,7 @@
   "device_name": "My-Windows-PC",
   "bind_addr": "127.0.0.1:18790",
   "audit_log_path": "geminilink-audit.jsonl",
+  "agent_event_log_path": "geminilink-events.jsonl",
   "max_read_bytes": 2097152,
   "max_write_bytes": 2097152,
   "tunnel": {

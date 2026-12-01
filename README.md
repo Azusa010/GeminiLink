@@ -18,6 +18,7 @@
   - 规范化路径守卫（`path_guard.rs`），拦截 `..` 路径穿越、符号链接逃逸与敏感文件（`.env`、`*.key`、`*.pem`、`.git/config` 等）。
   - 命令执行默认关闭；开启后支持前缀白名单（默认拒绝 `&&` / `;` / `|` 拼接），也支持在信任本机环境时显式配置 `"exec_allowlist": ["*"]` 放行全自动命令执行，并自动清理敏感环境变量。
   - 全链路 JSONL 审计日志（`geminilink-audit.jsonl`）。
+  - Agent 事件流 JSONL（`geminilink-events.jsonl`）：保留最近 1000 条，重启后恢复，cursor 继续单调递增。
 
 ## 快速上手（Windows）
 
@@ -86,8 +87,9 @@ winget install --id Cloudflare.cloudflared
 
 `apps/agent-client` 中的 Tauri 桌面客户端使用 polling-v1 协议显示 ChatGPT 式时间线：客户端把用户消息写入 `/api/agent/messages`，再轮询 `/api/agent/events?after=<cursor>&limit=100`。Gemini Task 通过 `gemini-skill` 中的 CLI 轮询同一事件流、执行文件/命令操作，并用 `POST /api/agent/events` 把 assistant 回复和 operation 状态写回客户端。
 
-- 事件流是内存中的共享总线，默认保留最近 1000 条；服务重启后清空。
-- cursor 是单调递增整数；响应包含 `has_more`、`reset`、`oldest_cursor` 和 `latest_cursor`；`after=latest` 可用于新 Agent 跳过历史、避免重启后重放旧指令。
+- 事件流写入本地 JSONL（默认 `geminilink-events.jsonl`，可用 `agent_event_log_path` 修改）。事件本身与审计日志一样是一行一条 JSON；文件首行另外记录下一次要分配的 cursor（`{"record":"cursor","next_seq":N}`）。内存和文件都只保留最近 1000 条；超出后丢弃最旧事件并重写日志。单条消息、operation 以及每次轮询的批量大小限制不变（默认 `limit=100`，最大 200 条，单批 768 KiB）。
+- 服务重启后从该文件恢复最近 1000 条事件。cursor 从已分配的最大序号之后继续递增，已持有旧 cursor 的客户端会继续收到更新的事件。桌面客户端从 `after=0` 重新轮询时会收到这段最近会话并重建时间线。保留窗口已经滑过客户端 cursor 时，响应里的 `reset` 为 true，并带回仍保留的事件。
+- cursor 是单调递增整数；响应包含 `has_more`、`reset`、`oldest_cursor` 和 `latest_cursor`。`after=latest` 用于新 Agent 跳过已保留的历史，避免把旧指令当作新任务执行。
 - 事件和批量响应都有大小上限，operation 的 `output/detail/summary` 会自动截断，避免单批响应超过桌面客户端代理限制。
 - Token 用可选字段 `scopes` 控制事件总线：`agent:read` 只能 `GET /api/agent/events` 观察时间线；`agent:write` 才能 `POST /api/agent/messages` 与 `POST /api/agent/events`（写入同时包含读取）。未声明 `scopes` 的现有 token 仍为读写。只读 token 可以发给观察端；带 `agent:write` 的 token 仍只应发给可信客户端。
 - GeminiLink 本身不内置 LLM；它提供可靠队列/事件总线，真正的推理与操作由使用 `gemini-skill` 的 Gemini Task 完成。

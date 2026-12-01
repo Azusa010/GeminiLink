@@ -9,11 +9,17 @@ use axum::Json;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::RwLock;
 
+/// Newest events kept in memory and in the JSONL log.
+///
+/// Poll responses stay paged separately by `MAX_EVENT_LIMIT` and `MAX_BATCH_BYTES`.
 const AGENT_EVENT_CAPACITY: usize = 1000;
 const MAX_AGENT_ID_BYTES: usize = 128;
 const MAX_MESSAGE_BYTES: usize = 32 * 1024;
@@ -23,7 +29,7 @@ const MAX_BATCH_BYTES: usize = 768 * 1024;
 const DEFAULT_EVENT_LIMIT: usize = 100;
 const MAX_EVENT_LIMIT: usize = 200;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentEvent {
     pub seq: u64,
     pub id: String,
@@ -33,18 +39,33 @@ pub struct AgentEvent {
     pub content: String,
     pub created_at: String,
     pub status: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<Value>,
 }
 
-#[derive(Default)]
 struct AgentInner {
     next_seq: u64,
     events: VecDeque<AgentEvent>,
     ids: HashMap<String, u64>,
 }
 
+impl AgentInner {
+    fn empty() -> Self {
+        Self {
+            next_seq: 1,
+            events: VecDeque::new(),
+            ids: HashMap::new(),
+        }
+    }
+}
+
+/// Shared agent event bus.
+///
+/// `open` mirrors the retained window to a JSONL file (one event per line, same
+/// style as the audit log) plus a cursor marker. Restarting loads that window
+/// and continues sequence numbers from the marker so cursors stay monotonic.
 pub struct AgentStore {
+    path: Option<PathBuf>,
     inner: RwLock<AgentInner>,
 }
 
@@ -63,13 +84,27 @@ pub struct EventPage {
 }
 
 impl AgentStore {
+    /// Ephemeral bus. Tests that do not cover restart use this.
     pub fn new() -> Self {
         Self {
-            inner: RwLock::new(AgentInner {
-                next_seq: 1,
-                events: VecDeque::new(),
-                ids: HashMap::new(),
-            }),
+            path: None,
+            inner: RwLock::new(AgentInner::empty()),
+        }
+    }
+
+    /// Load the retained JSONL window at `path` and append future events there.
+    pub fn open(path: impl Into<PathBuf>) -> Self {
+        let path = path.into();
+        let inner = load_persisted(&path);
+        tracing::info!(
+            "agent event log {} restored {} events; next cursor is {}",
+            path.display(),
+            inner.events.len(),
+            inner.next_seq
+        );
+        Self {
+            path: Some(path),
+            inner: RwLock::new(inner),
         }
     }
 
@@ -92,6 +127,15 @@ impl AgentStore {
         while inner.events.len() > AGENT_EVENT_CAPACITY {
             if let Some(oldest) = inner.events.pop_front() {
                 inner.ids.remove(&oldest.id);
+            }
+        }
+
+        if let Some(path) = &self.path {
+            if let Err(err) = write_events_atomic(path, inner.next_seq, &inner.events) {
+                tracing::warn!(
+                    "failed to persist agent events to {}: {err}",
+                    path.display()
+                );
             }
         }
 
@@ -142,6 +186,185 @@ impl AgentStore {
             latest_cursor,
         }
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct CursorMarker {
+    record: String,
+    next_seq: u64,
+}
+
+fn load_persisted(path: &Path) -> AgentInner {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return AgentInner::empty(),
+        Err(err) => {
+            tracing::warn!(
+                "failed to read agent event log {}: {err}; starting with an empty stream",
+                path.display()
+            );
+            return AgentInner::empty();
+        }
+    };
+
+    let mut parsed = Vec::new();
+    let mut skipped = 0usize;
+    let mut markers = 0usize;
+    let mut floor_next = 0u64;
+    for line in BufReader::new(file).lines() {
+        let line = match line {
+            Ok(line) => line,
+            Err(err) => {
+                skipped += 1;
+                tracing::warn!(
+                    "skipping unreadable agent event log line in {}: {err}",
+                    path.display()
+                );
+                continue;
+            }
+        };
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Ok(event) = serde_json::from_str::<AgentEvent>(line) {
+            if event.seq > 0 && !event.id.is_empty() {
+                parsed.push(event);
+                continue;
+            }
+        }
+        if let Ok(marker) = serde_json::from_str::<CursorMarker>(line) {
+            if marker.record == "cursor" && marker.next_seq > 0 {
+                markers += 1;
+                floor_next = floor_next.max(marker.next_seq);
+                continue;
+            }
+        }
+        skipped += 1;
+        tracing::warn!(
+            "skipping invalid agent event log line in {}",
+            path.display()
+        );
+    }
+
+    let ordered = parsed.windows(2).all(|pair| pair[0].seq < pair[1].seq);
+    let max_seq = parsed.iter().map(|event| event.seq).max().unwrap_or(0);
+    parsed.sort_by(|left, right| left.seq.cmp(&right.seq).then(left.id.cmp(&right.id)));
+
+    let mut seen_ids = HashSet::new();
+    let mut kept = Vec::new();
+    for event in parsed {
+        if !seen_ids.insert(event.id.clone()) {
+            skipped += 1;
+            continue;
+        }
+        if kept.last().map(|previous: &AgentEvent| previous.seq) == Some(event.seq) {
+            skipped += 1;
+            seen_ids.remove(&event.id);
+            continue;
+        }
+        kept.push(event);
+    }
+    if kept.len() > AGENT_EVENT_CAPACITY {
+        let excess = kept.len() - AGENT_EVENT_CAPACITY;
+        kept.drain(0..excess);
+        skipped += excess;
+    }
+
+    let next_seq = max_seq.saturating_add(1).max(floor_next).max(1);
+    let dirty = skipped > 0 || markers != 1 || floor_next != next_seq || !ordered;
+    let ids = kept
+        .iter()
+        .map(|event| (event.id.clone(), event.seq))
+        .collect();
+    let events = VecDeque::from(kept);
+    if dirty {
+        if let Err(err) = write_events_atomic(path, next_seq, &events) {
+            tracing::warn!(
+                "failed to compact agent event log {}: {err}",
+                path.display()
+            );
+        }
+    }
+
+    AgentInner {
+        next_seq,
+        events,
+        ids,
+    }
+}
+
+fn ensure_parent(path: &Path) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).map_err(|err| {
+                format!(
+                    "Failed to create agent event log directory '{}': {err}",
+                    parent.display()
+                )
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// Rewrite the retained window atomically. The first line is the next cursor
+/// (`{"record":"cursor","next_seq":N}`); every following line is one event.
+fn write_events_atomic(
+    path: &Path,
+    next_seq: u64,
+    events: &VecDeque<AgentEvent>,
+) -> Result<(), String> {
+    ensure_parent(path)?;
+    let parent = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    let tmp_path = parent.join(format!(
+        ".{}.geminilink.tmp.{}",
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("events.jsonl"),
+        uuid::Uuid::new_v4().simple()
+    ));
+
+    let write_result = (|| -> Result<(), String> {
+        let mut file = File::create(&tmp_path)
+            .map_err(|err| format!("Failed to create temp event log: {err}"))?;
+        let marker = json!({ "record": "cursor", "next_seq": next_seq });
+        writeln!(file, "{marker}")
+            .map_err(|err| format!("Failed to write cursor marker: {err}"))?;
+        for event in events {
+            let line = serde_json::to_string(event)
+                .map_err(|err| format!("Failed to encode agent event: {err}"))?;
+            writeln!(file, "{line}")
+                .map_err(|err| format!("Failed to write agent event: {err}"))?;
+        }
+        file.flush()
+            .map_err(|err| format!("Failed to flush agent event log: {err}"))?;
+        file.sync_all()
+            .map_err(|err| format!("Failed to sync agent event log: {err}"))?;
+        Ok(())
+    })();
+
+    if let Err(err) = write_result {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+
+    // On Windows, fs::rename fails if the destination already exists.
+    #[cfg(windows)]
+    if path.exists() {
+        let _ = fs::remove_file(path);
+    }
+
+    fs::rename(&tmp_path, path).map_err(|err| {
+        let _ = fs::remove_file(&tmp_path);
+        format!(
+            "Failed to replace agent event log '{}': {err}",
+            path.display()
+        )
+    })
 }
 
 #[derive(Deserialize)]
@@ -548,6 +771,7 @@ pub async fn get_agent_events(
 mod tests {
     use super::*;
     use crate::config::{RootConfig, TokenConfig};
+    use std::io::Write;
 
     fn test_event(id: &str, content: &str) -> AgentEvent {
         AgentEvent {
@@ -560,6 +784,31 @@ mod tests {
             status: "ok".to_string(),
             operation: None,
         }
+    }
+
+    fn temp_event_log() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "geminilink-events-{}-{}.jsonl",
+            std::process::id(),
+            uuid::Uuid::new_v4().simple()
+        ))
+    }
+
+    fn persisted_snapshot(path: &std::path::Path) -> (u64, Vec<AgentEvent>) {
+        let raw = std::fs::read_to_string(path).unwrap();
+        let mut next_seq = 0u64;
+        let mut events = Vec::new();
+        for line in raw.lines().filter(|line| !line.trim().is_empty()) {
+            if let Ok(marker) = serde_json::from_str::<super::CursorMarker>(line) {
+                if marker.record == "cursor" {
+                    next_seq = marker.next_seq;
+                    continue;
+                }
+            }
+            let event: AgentEvent = serde_json::from_str(line).unwrap();
+            events.push(event);
+        }
+        (next_seq, events)
     }
 
     #[tokio::test]
@@ -627,6 +876,201 @@ mod tests {
         assert_eq!(page.events.len(), 2);
         assert_eq!(page.cursor, 2);
         assert!(page.has_more);
+    }
+
+    #[tokio::test]
+    async fn persisted_events_survive_restart_and_cursors_stay_monotonic() {
+        let path = temp_event_log();
+        let store = AgentStore::open(&path);
+        let first = store.append(test_event("one", "hello")).await.event;
+        let mut operation = test_event("op-1", "ran cargo test");
+        operation.kind = "operation".to_string();
+        operation.status = "completed".to_string();
+        operation.operation = Some(json!({
+            "action": "exec",
+            "target": "cargo test",
+            "status": "completed",
+            "output": "ok"
+        }));
+        let second = store.append(operation).await.event;
+        assert_eq!(first.seq, 1);
+        assert_eq!(second.seq, 2);
+        drop(store);
+
+        let (next_seq, records) = persisted_snapshot(&path);
+        assert_eq!(next_seq, 3);
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[1].kind, "operation");
+        assert_eq!(
+            records[1].operation.as_ref().unwrap()["target"],
+            "cargo test"
+        );
+
+        // A fresh desktop client polls from cursor 0 and rebuilds the session.
+        let restored = AgentStore::open(&path);
+        let recovered = restored.events_after(0, 100).await;
+        assert!(!recovered.reset);
+        assert_eq!(recovered.events.len(), 2);
+        assert_eq!(recovered.events[0].content, "hello");
+        assert_eq!(recovered.events[1].id, "op-1");
+        assert_eq!(
+            recovered.events[1].operation.as_ref().unwrap()["output"],
+            "ok"
+        );
+        assert_eq!(recovered.latest_cursor, 2);
+
+        // A client already caught up, and an agent using after=latest, must not
+        // see those retained events as new work.
+        let caught_up = restored.events_after(second.seq, 100).await;
+        assert!(caught_up.events.is_empty());
+        assert_eq!(caught_up.cursor, second.seq);
+        assert!(!caught_up.reset);
+        let latest = restored.events_after(u64::MAX, 100).await;
+        assert!(latest.events.is_empty());
+        assert_eq!(latest.cursor, second.seq);
+        assert_eq!(latest.latest_cursor, second.seq);
+
+        let third = restored.append(test_event("three", "next")).await.event;
+        assert_eq!(third.seq, second.seq + 1);
+        let follow = restored.events_after(second.seq, 1).await;
+        assert_eq!(follow.events.len(), 1);
+        assert_eq!(follow.events[0].seq, third.seq);
+        assert!(!follow.has_more);
+        drop(restored);
+
+        let again = AgentStore::open(&path);
+        let tip = again.events_after(u64::MAX, 100).await;
+        assert_eq!(tip.latest_cursor, third.seq);
+        assert!(tip.events.is_empty());
+        let fourth = again.append(test_event("four", "more")).await.event;
+        assert_eq!(fourth.seq, third.seq + 1);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn retention_window_is_compacted_and_cursor_continues() {
+        let path = temp_event_log();
+        let store = AgentStore::open(&path);
+        for index in 0..(AGENT_EVENT_CAPACITY + 5) {
+            store
+                .append(test_event(&format!("event-{index}"), "x"))
+                .await;
+        }
+        let latest_before = store.events_after(u64::MAX, 1).await.latest_cursor;
+        assert_eq!(latest_before, (AGENT_EVENT_CAPACITY + 5) as u64);
+        let (next_seq, records) = persisted_snapshot(&path);
+        assert_eq!(records.len(), AGENT_EVENT_CAPACITY);
+        assert_eq!(
+            records[0].seq,
+            latest_before - AGENT_EVENT_CAPACITY as u64 + 1
+        );
+        assert_eq!(records.last().unwrap().seq, latest_before);
+        assert_eq!(next_seq, latest_before + 1);
+        drop(store);
+
+        let restored = AgentStore::open(&path);
+        let page = restored.events_after(0, MAX_EVENT_LIMIT).await;
+        assert!(page.reset);
+        assert!(!page.events.is_empty());
+        assert!(page.has_more);
+        assert_eq!(
+            page.oldest_cursor,
+            latest_before - AGENT_EVENT_CAPACITY as u64 + 1
+        );
+        assert_eq!(page.latest_cursor, latest_before);
+
+        let caught_up = restored.events_after(latest_before, 10).await;
+        assert!(caught_up.events.is_empty());
+        assert_eq!(caught_up.cursor, latest_before);
+        assert!(!caught_up.reset);
+
+        let next = restored
+            .append(test_event("after-restart", "y"))
+            .await
+            .event;
+        assert_eq!(next.seq, latest_before + 1);
+        let follow = restored.events_after(latest_before, 10).await;
+        assert_eq!(follow.events.len(), 1);
+        assert_eq!(follow.events[0].seq, next.seq);
+        let (next_seq, records) = persisted_snapshot(&path);
+        assert_eq!(records.len(), AGENT_EVENT_CAPACITY);
+        assert_eq!(next_seq, next.seq + 1);
+        assert_eq!(records.last().unwrap().id, "after-restart");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn duplicate_id_is_deduped_after_restart() {
+        let path = temp_event_log();
+        let store = AgentStore::open(&path);
+        assert!(!store.append(test_event("same", "first")).await.deduplicated);
+        drop(store);
+
+        let restored = AgentStore::open(&path);
+        let retry = restored.append(test_event("same", "retry")).await;
+        assert!(retry.deduplicated);
+        assert_eq!(retry.event.content, "first");
+        assert_eq!(retry.event.seq, 1);
+        let page = restored.events_after(0, 10).await;
+        assert_eq!(page.events.len(), 1);
+        let next = restored.append(test_event("other", "second")).await.event;
+        assert_eq!(next.seq, 2);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn corrupt_lines_do_not_rewind_the_cursor() {
+        let path = temp_event_log();
+        let store = AgentStore::open(&path);
+        store.append(test_event("one", "first")).await;
+        drop(store);
+
+        let mut extra = test_event("one", "retry");
+        extra.seq = 5;
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        writeln!(file, "{}", serde_json::to_string(&extra).unwrap()).unwrap();
+        writeln!(file, "not-json").unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+
+        let restored = AgentStore::open(&path);
+        let raw = std::fs::read_to_string(&path).unwrap();
+        assert!(!raw.contains("not-json"));
+        assert!(!raw.contains("retry"));
+        assert!(raw.contains("\"next_seq\":6"));
+        let page = restored.events_after(0, 10).await;
+        assert_eq!(page.events.len(), 1);
+        assert_eq!(page.events[0].content, "first");
+        assert_eq!(page.events[0].seq, 1);
+        let next = restored.append(test_event("two", "next")).await.event;
+        assert_eq!(next.seq, 6);
+        let follow = restored.events_after(1, 10).await;
+        assert_eq!(follow.events.len(), 1);
+        assert_eq!(follow.events[0].seq, 6);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn cursor_marker_alone_keeps_sequence_monotonic() {
+        let path = temp_event_log();
+        std::fs::write(&path, "{\"record\":\"cursor\",\"next_seq\":80}\n").unwrap();
+        let store = AgentStore::open(&path);
+        let event = store
+            .append(test_event("fresh", "after-restart"))
+            .await
+            .event;
+        assert_eq!(event.seq, 80);
+        let replay = store.events_after(event.seq, 10).await;
+        assert!(replay.events.is_empty());
+        assert_eq!(replay.cursor, event.seq);
+        let recovered = store.events_after(0, 10).await;
+        assert_eq!(recovered.events.len(), 1);
+        assert_eq!(recovered.events[0].id, "fresh");
+        assert_eq!(recovered.events[0].seq, 80);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
@@ -722,6 +1166,7 @@ mod tests {
                 device_name: "test-device".into(),
                 bind_addr: "127.0.0.1:0".into(),
                 audit_log_path: audit_path.clone(),
+                agent_event_log_path: audit_path.with_extension("events.jsonl"),
                 max_read_bytes: 1024,
                 max_write_bytes: 1024,
                 tunnel: Default::default(),
@@ -871,6 +1316,7 @@ mod tests {
                 device_name: "test-device".into(),
                 bind_addr: "127.0.0.1:0".into(),
                 audit_log_path: audit_path.clone(),
+                agent_event_log_path: audit_path.with_extension("events.jsonl"),
                 max_read_bytes: 1024,
                 max_write_bytes: 1024,
                 tunnel: Default::default(),

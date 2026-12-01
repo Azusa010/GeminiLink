@@ -23,6 +23,7 @@ credentials*.json
 # Runtime data
 # ---------------------------------------------------------------
 geminilink-audit.jsonl
+geminilink-events.jsonl
 *.jsonl
 *.log
 logs/
