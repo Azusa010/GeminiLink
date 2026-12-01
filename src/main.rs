@@ -1,3 +1,4 @@
+mod agent;
 mod api;
 mod audit;
 mod auth;
@@ -6,6 +7,7 @@ mod exec;
 mod path_guard;
 mod tunnel;
 
+use crate::agent::AgentStore;
 use crate::api::{build_router, AppState};
 use crate::audit::AuditLogger;
 use crate::config::AppConfig;
@@ -97,6 +99,7 @@ async fn main() {
     let state = Arc::new(AppState {
         audit: AuditLogger::new(cfg.audit_log_path.clone()),
         exec: ExecManager::new(),
+        agent: AgentStore::new(),
         tunnel: tunnel_state.clone(),
         config: cfg,
     });

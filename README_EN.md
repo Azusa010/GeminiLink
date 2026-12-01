@@ -60,6 +60,12 @@ Your browser will open `http://127.0.0.1:18790/_ui`. Copy the connection block f
 2. Upload the `gemini-skill/` folder in Gemini's Skills Manager.
 3. Paste your `GEMINILINK_URL` and `GEMINILINK_TOKEN` into a Gemini Task chat.
 
+## Agent Bridge (polling-v1)
+
+The Tauri desktop client in `apps/agent-client` uses polling-v1: user messages are submitted to `POST /api/agent/messages`, while clients and agents share the cursor-based event stream at `GET /api/agent/events?after=<cursor>&limit=100`. Gemini Task can poll that stream through the CLI in `gemini-skill` and append assistant replies or operation progress with `POST /api/agent/events`.
+
+The event stream is an in-memory bounded bus (newest 1000 events; cleared on restart). GeminiLink does not embed an LLM: it provides the authenticated queue/event bridge, while a Gemini Task using the skill performs the actual reasoning and workspace operations.
+
 ## License
 
 [MIT](LICENSE)

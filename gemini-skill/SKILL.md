@@ -12,6 +12,28 @@ Use this skill whenever the user provides a `GEMINILINK_URL` and `GEMINILINK_TOK
 - The user must have **Remote Computer Internet Access** enabled in Gemini settings so the sandbox can reach their Cloudflare Tunnel HTTPS URL.
 - Export or pass `GEMINILINK_URL` and `GEMINILINK_TOKEN` to `scripts/geminilink_cli.py`. Never echo the full token back in chat responses.
 
+## Agent Bridge Chat Protocol (polling-v1)
+
+Use this when the user is driving you from the GeminiLink Agent desktop client rather than typing directly in Gemini chat.
+
+1. Poll the shared event stream and keep the returned `cursor` for the next poll:
+   ```bash
+   python3 scripts/geminilink_cli.py agent-events --after <cursor> --limit 100
+   ```
+2. Treat events with `type="message"` and `role="user"` as user instructions. Do not act on your own `role="assistant"` events.
+3. Before performing workspace operations, append an operation event so the desktop timeline shows what you are doing:
+   ```bash
+   python3 scripts/geminilink_cli.py agent-operation \
+     --action read --target src/app.ts --status running \
+     --summary "Reading src/app.ts"
+   ```
+4. After each file/command operation, append another operation event with `completed`, `failed`, or `conflict` and include a concise `output` or `detail` when useful.
+5. Send the final user-facing response as an assistant message:
+   ```bash
+   python3 scripts/geminilink_cli.py agent-reply --content "完成了：..."
+   ```
+6. Event IDs may be supplied with `--id` for idempotent retries. The server deduplicates repeated IDs and bounds large operation output automatically.
+
 ## Safe Dual-Wielding Workflow (with Antigravity)
 
 1. **Verify connectivity and discover authorized roots**:
