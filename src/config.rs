@@ -10,6 +10,9 @@ pub struct AppConfig {
     pub bind_addr: String,
     #[serde(default = "default_audit_log_path")]
     pub audit_log_path: PathBuf,
+    /// JSONL file for the agent event stream. The newest 1000 events are restored on startup.
+    #[serde(default = "default_agent_event_log_path")]
+    pub agent_event_log_path: PathBuf,
     #[serde(default = "default_max_bytes")]
     pub max_read_bytes: usize,
     #[serde(default = "default_max_bytes")]
@@ -88,6 +91,10 @@ fn default_audit_log_path() -> PathBuf {
     PathBuf::from("geminilink-audit.jsonl")
 }
 
+fn default_agent_event_log_path() -> PathBuf {
+    PathBuf::from("geminilink-events.jsonl")
+}
+
 fn default_max_bytes() -> usize {
     2 * 1024 * 1024 // 2 MiB
 }
@@ -150,6 +157,7 @@ impl AppConfig {
             device_name: default_device_name(),
             bind_addr: default_bind_addr(),
             audit_log_path: default_audit_log_path(),
+            agent_event_log_path: default_agent_event_log_path(),
             max_read_bytes: default_max_bytes(),
             max_write_bytes: default_max_bytes(),
             tunnel: TunnelConfig::default(),
@@ -194,6 +202,27 @@ mod tests {
         ));
         fs::write(&path, body).unwrap();
         path
+    }
+
+    #[test]
+    fn agent_event_log_path_defaults_when_missing() {
+        let path = write_temp_config(
+            r#"{
+                "tokens": [{
+                    "id": "gemini-default",
+                    "name": "Gemini",
+                    "secret": "0123456789abcdef",
+                    "roots": [{"alias": "workspace", "path": "."}]
+                }]
+            }"#,
+        );
+        let cfg = AppConfig::load(&path).unwrap();
+        let _ = fs::remove_file(&path);
+        assert_eq!(
+            cfg.agent_event_log_path,
+            PathBuf::from("geminilink-events.jsonl")
+        );
+        assert_eq!(cfg.audit_log_path, PathBuf::from("geminilink-audit.jsonl"));
     }
 
     #[test]
