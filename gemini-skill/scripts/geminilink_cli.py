@@ -119,6 +119,24 @@ def main() -> None:
     p_cancel = sub.add_parser("exec-cancel", help="Cancel running exec job")
     p_cancel.add_argument("job_id")
 
+    p_agent_events = sub.add_parser("agent-events", help="Poll the shared agent event stream")
+    p_agent_events.add_argument("--after", default="latest", help="Cursor to poll after, or 'latest' to skip history")
+    p_agent_events.add_argument("--limit", type=int, default=100)
+
+    p_agent_reply = sub.add_parser("agent-reply", help="Append an assistant message event")
+    p_agent_reply.add_argument("--content", required=True)
+    p_agent_reply.add_argument("--id", default=None)
+    p_agent_reply.add_argument("--status", default="ok")
+
+    p_agent_operation = sub.add_parser("agent-operation", help="Append an assistant operation event")
+    p_agent_operation.add_argument("--action", required=True)
+    p_agent_operation.add_argument("--target", required=True)
+    p_agent_operation.add_argument("--status", required=True)
+    p_agent_operation.add_argument("--summary", default=None)
+    p_agent_operation.add_argument("--detail", default=None)
+    p_agent_operation.add_argument("--output", default=None)
+    p_agent_operation.add_argument("--id", default=None)
+
     args = parser.parse_args()
     if not args.url:
         print('{"error": "Missing --url or GEMINILINK_URL environment variable"}', file=sys.stderr)
@@ -188,6 +206,45 @@ def main() -> None:
         res = api_request(args.url, args.token, "GET", f"/exec/{args.job_id}")
     elif args.cmd == "exec-cancel":
         res = api_request(args.url, args.token, "POST", f"/exec/{args.job_id}/cancel")
+    elif args.cmd == "agent-events":
+        res = api_request(
+            args.url,
+            args.token,
+            "GET",
+            "/api/agent/events",
+            query={"after": args.after, "limit": str(args.limit)},
+        )
+    elif args.cmd == "agent-reply":
+        body = {
+            "type": "message",
+            "role": "assistant",
+            "content": args.content,
+            "status": args.status,
+        }
+        if args.id:
+            body["id"] = args.id
+        res = api_request(args.url, args.token, "POST", "/api/agent/events", payload=body)
+    elif args.cmd == "agent-operation":
+        operation: Dict[str, Any] = {
+            "action": args.action,
+            "target": args.target,
+            "status": args.status,
+        }
+        if args.summary is not None:
+            operation["summary"] = args.summary
+        if args.detail is not None:
+            operation["detail"] = args.detail
+        if args.output is not None:
+            operation["output"] = args.output
+        body = {
+            "type": "operation",
+            "content": f"{args.action} {args.target}",
+            "status": args.status,
+            "operation": operation,
+        }
+        if args.id:
+            body["id"] = args.id
+        res = api_request(args.url, args.token, "POST", "/api/agent/events", payload=body)
     else:
         sys.exit(1)
 

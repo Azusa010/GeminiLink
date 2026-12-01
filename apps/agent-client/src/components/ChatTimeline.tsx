@@ -12,7 +12,7 @@ function formatTime(value: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
 }
 
-export function ChatTimeline(props: { items: ChatItem[]; notice: string }) {
+export function ChatTimeline(props: { items: ChatItem[]; notice: string; gapNotice?: string; onDismissGap?: () => void }) {
   let scroller: HTMLDivElement | undefined
   let stickToBottom = true
   createEffect(
@@ -32,6 +32,18 @@ export function ChatTimeline(props: { items: ChatItem[]; notice: string }) {
       }}
     >
       <div class="mx-auto flex max-w-3xl flex-col gap-5">
+        <Show when={props.gapNotice}>
+          <div class="flex items-start gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/10 px-4 py-3 text-xs leading-5 text-amber-100">
+            <div class="min-w-0 flex-1">{props.gapNotice}</div>
+            <button
+              type="button"
+              class="shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold text-amber-200/80 transition hover:bg-amber-300/10 hover:text-amber-50"
+              onClick={() => props.onDismissGap?.()}
+            >
+              关闭
+            </button>
+          </div>
+        </Show>
         <Show when={props.notice}>
           <div class="rounded-2xl border border-yellow-400/20 bg-yellow-400/10 px-4 py-3 text-xs leading-5 text-yellow-100">
             {props.notice}

@@ -12,6 +12,33 @@ Use this skill whenever the user provides a `GEMINILINK_URL` and `GEMINILINK_TOK
 - The user must have **Remote Computer Internet Access** enabled in Gemini settings so the sandbox can reach their Cloudflare Tunnel HTTPS URL.
 - Export or pass `GEMINILINK_URL` and `GEMINILINK_TOKEN` to `scripts/geminilink_cli.py`. Never echo the full token back in chat responses.
 
+## Agent Bridge Chat Protocol (polling-v1)
+
+Use this when the user is driving you from the GeminiLink Agent desktop client rather than typing directly in Gemini chat.
+
+1. On the first poll of a new Gemini Task, establish a fresh cursor with `--after latest` so retained historical instructions are not replayed:
+   ```bash
+   python3 scripts/geminilink_cli.py agent-events --after latest --limit 1
+   ```
+2. Persist the returned `cursor` in the task's working state and use it for every subsequent poll:
+   ```bash
+   python3 scripts/geminilink_cli.py agent-events --after <cursor> --limit 100
+   ```
+   Only use `--after 0` when the user explicitly asks to inspect history; never treat historical events from `0` as new instructions.
+3. Treat events with `type="message"` and `role="user"` as user instructions. Do not act on your own `role="assistant"` events.
+4. Before performing workspace operations, append an operation event so the desktop timeline shows what you are doing:
+   ```bash
+   python3 scripts/geminilink_cli.py agent-operation \
+     --action read --target src/app.ts --status running \
+     --summary "Reading src/app.ts"
+   ```
+5. After each file/command operation, append another operation event with `completed`, `failed`, or `conflict` and include a concise `output` or `detail` when useful.
+6. Send the final user-facing response as an assistant message:
+   ```bash
+   python3 scripts/geminilink_cli.py agent-reply --content "完成了：..."
+   ```
+7. Event IDs may be supplied with `--id` for idempotent retries. The server deduplicates repeated IDs and bounds large operation output automatically.
+
 ## Safe Dual-Wielding Workflow (with Antigravity)
 
 1. **Verify connectivity and discover authorized roots**:

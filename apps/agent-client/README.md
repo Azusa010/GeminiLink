@@ -24,10 +24,10 @@ The UI expects the polling-v1 bridge contract:
 - `GET /api/agent/events?after=<cursor>&limit=100`
 - `GET /_ui/status`
 
-If the agent endpoints do not exist yet, the client automatically enters preview mode and generates local simulated events so the interaction model can still be validated.
+When these endpoints are available, the client enters live mode. Older GeminiLink servers without the agent endpoints automatically enter preview mode and generate local simulated events so the interaction model can still be validated.
 
 ## Known limitations
 
-The Tauri bridge proxy caps each response at 1 MiB. Until the polling contract can return a cursor for an oversized batch, the client cannot safely skip that batch automatically; synchronization will keep surfacing the concrete size-limit error. If this happens, reduce the batch/event payload size or clear/reset the client cursor before reconnecting.
+The server-side event stream is an in-memory bounded bus (newest 1000 events) and is cleared when GeminiLink restarts. GeminiLink does not embed an LLM: a Gemini Task using `gemini-skill` must poll the stream and write assistant/operation events back for live conversations to progress. Operation output and event batches are bounded server-side so normal batches stay below the Tauri proxy's 1 MiB response limit.
 
 Design target: `design/agent-bridge-design.svg`.

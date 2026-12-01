@@ -1,3 +1,4 @@
+use crate::agent::{get_agent_events, post_agent_event, post_agent_message, AgentStore};
 use crate::audit::AuditLogger;
 use crate::auth::authenticate;
 use crate::config::AppConfig;
@@ -26,6 +27,7 @@ pub struct AppState {
     pub config: AppConfig,
     pub audit: AuditLogger,
     pub exec: ExecManager,
+    pub agent: AgentStore,
     pub tunnel: Arc<RwLock<TunnelState>>,
 }
 
@@ -46,6 +48,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/exec", post(exec_submit))
         .route("/exec/:job_id", get(exec_status))
         .route("/exec/:job_id/cancel", post(exec_cancel))
+        // polling-v1 agent bridge: local clients post user messages here;
+        // remote agents consume the shared event stream and append assistant/operation events.
+        .route("/api/agent/messages", post(post_agent_message))
+        .route("/api/agent/events", get(get_agent_events).post(post_agent_event))
         .with_state(state)
 }
 
