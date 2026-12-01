@@ -84,7 +84,7 @@ async fn bridge_request(
         .map_err(|_| "Bridge state lock failed".to_string())?
         .clone()
         .ok_or_else(|| "Bridge endpoint is not configured".to_string())?;
-    validate_configured_origin(configured.as_deref(), &origin)?;
+    validate_configured_origin(Some(&configured), &origin)?;
 
     let method = parse_method(&method)?;
     let url = format!("{}{}", origin, path);
