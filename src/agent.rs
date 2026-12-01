@@ -305,6 +305,8 @@ fn load_persisted(path: &Path) -> Result<AgentInner, String> {
         }
     }
 
+    // The official file is readable. Leftover backups are from an earlier swap.
+    discard_recovery_leftovers(path);
     Ok(AgentInner {
         next_seq,
         events,
@@ -395,32 +397,28 @@ fn snapshot_is_complete(path: &Path) -> bool {
     saw_marker
 }
 
+/// Fill in a missing official log. Precedence:
+/// 1. A present official file is left untouched here. It is used only after a
+///    successful read; leftovers are removed then. If that read fails, `.bak`
+///    and temp files stay in place and startup fails.
+/// 2. If the official path is missing, restore `<filename>.bak` (the last
+///    snapshot that had been installed).
+/// 3. Otherwise restore the newest complete temp snapshot. A truncated temp
+///    file is not treated as history.
 fn recover_interrupted_replace(path: &Path) -> Result<(), String> {
-    let backup = backup_path(path);
     if path.exists() {
-        if backup.exists() {
-            let _ = fs::remove_file(&backup);
-        }
-        for tmp in list_tmp_files(path) {
-            let _ = fs::remove_file(tmp);
-        }
         return Ok(());
     }
 
-    // The backup is the last snapshot that was installed as the official log.
-    // A leftover temp file is only the newer uninstalled attempt.
+    let backup = backup_path(path);
     if backup.exists() {
-        fs::rename(&backup, path).map_err(|err| {
+        return fs::rename(&backup, path).map_err(|err| {
             format!(
                 "Failed to recover agent event log '{}' from '{}': {err}",
                 path.display(),
                 backup.display()
             )
-        })?;
-        for tmp in list_tmp_files(path) {
-            let _ = fs::remove_file(tmp);
-        }
-        return Ok(());
+        });
     }
 
     let mut complete_tmps: Vec<PathBuf> = list_tmp_files(path)
@@ -436,14 +434,18 @@ fn recover_interrupted_replace(path: &Path) -> Result<(), String> {
                 tmp.display()
             )
         })?;
-        for leftover in complete_tmps {
-            let _ = fs::remove_file(leftover);
-        }
-        for leftover in list_tmp_files(path) {
-            let _ = fs::remove_file(leftover);
-        }
     }
     Ok(())
+}
+
+fn discard_recovery_leftovers(path: &Path) {
+    let backup = backup_path(path);
+    if backup.exists() {
+        let _ = fs::remove_file(&backup);
+    }
+    for tmp in list_tmp_files(path) {
+        let _ = fs::remove_file(tmp);
+    }
 }
 
 #[cfg(test)]
@@ -1432,6 +1434,8 @@ mod tests {
         store.append(test_event("one", "secret")).await.unwrap();
         drop(store);
         let before = std::fs::read(&path).unwrap();
+        let bak = backup_of(&path);
+        std::fs::write(&bak, b"backup-must-survive\n").unwrap();
         let _restore = RestorePerms {
             path: &path,
             mode: 0o644,
@@ -1441,6 +1445,8 @@ mod tests {
         assert!(err.contains("Failed to read"), "{err}");
         set_mode(&path, 0o644);
         assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(std::fs::read(&bak).unwrap(), b"backup-must-survive\n");
+        let _ = std::fs::remove_file(&bak);
         drop(_restore);
         let _ = std::fs::remove_file(&path);
     }
