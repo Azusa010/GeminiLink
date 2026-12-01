@@ -421,13 +421,25 @@ fn snapshot_marker_next(path: &Path) -> u64 {
 /// 1. A present official file is left untouched here. It is used only after a
 ///    successful read; leftovers are removed then. If that read fails, `.bak`
 ///    and temp files stay in place and startup fails.
-/// 2. If the official path is missing, restore the complete temp snapshot with
-///    the highest cursor. That file was fsynced before the previous log was
-///    moved aside, so it is the newer copy.
-/// 3. Otherwise restore `<filename>.bak`. A truncated temp file is not history.
+/// 2. If the official path is missing, restore `<filename>.bak`. That file is
+///    the last snapshot that was installed. A temp file beside it was not
+///    installed, and the caller was not told the new cursor was saved.
+/// 3. Otherwise restore the complete temp snapshot with the highest cursor.
+///    A truncated temp file is not history.
 fn recover_interrupted_replace(path: &Path) -> Result<(), String> {
     if path.exists() {
         return Ok(());
+    }
+
+    let backup = backup_path(path);
+    if backup.exists() {
+        return fs::rename(&backup, path).map_err(|err| {
+            format!(
+                "Failed to recover agent event log '{}' from '{}': {err}",
+                path.display(),
+                backup.display()
+            )
+        });
     }
 
     let mut complete_tmps: Vec<PathBuf> = list_tmp_files(path)
@@ -445,17 +457,6 @@ fn recover_interrupted_replace(path: &Path) -> Result<(), String> {
                 "Failed to recover agent event log '{}' from '{}': {err}",
                 path.display(),
                 tmp.display()
-            )
-        });
-    }
-
-    let backup = backup_path(path);
-    if backup.exists() {
-        return fs::rename(&backup, path).map_err(|err| {
-            format!(
-                "Failed to recover agent event log '{}' from '{}': {err}",
-                path.display(),
-                backup.display()
             )
         });
     }
@@ -1410,6 +1411,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
+    #[cfg(unix)]
     fn set_mode(path: &std::path::Path, mode: u32) {
         use std::os::unix::fs::PermissionsExt;
         let mut perms = std::fs::metadata(path).unwrap().permissions();
@@ -1417,11 +1419,13 @@ mod tests {
         std::fs::set_permissions(path, perms).unwrap();
     }
 
+    #[cfg(unix)]
     struct RestorePerms<'a> {
         path: &'a std::path::Path,
         mode: u32,
     }
 
+    #[cfg(unix)]
     impl Drop for RestorePerms<'_> {
         fn drop(&mut self) {
             if std::fs::metadata(self.path).is_ok() {
@@ -1461,6 +1465,7 @@ mod tests {
         std::fs::write(path, body).unwrap();
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn unreadable_existing_log_fails_open_without_replacing_it() {
         let path = temp_event_log();
@@ -1498,6 +1503,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn persist_failure_rolls_back_memory_and_keeps_the_previous_log() {
         let dir =
@@ -1523,8 +1529,14 @@ mod tests {
         assert_eq!(page.events[0].id, "one");
         assert_eq!(page.latest_cursor, 1);
         assert_eq!(std::fs::read(&path).unwrap(), before);
-        let next = store.append(test_event("three", "after")).await.unwrap();
+        drop(store);
+
+        let restored = AgentStore::open(&path).unwrap();
+        let page = restored.events_after(0, 10).await;
+        assert_eq!(page.latest_cursor, 1);
+        let next = restored.append(test_event("three", "after")).await.unwrap();
         assert_eq!(next.event.seq, 2);
+        drop(restored);
         drop(_restore);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1579,7 +1591,13 @@ mod tests {
         let page = store.events_after(0, 10).await;
         assert_eq!(page.events.len(), 1);
         assert_eq!(page.events[0].seq, 1);
-        let next = store.append(test_event("three", "ok")).await.unwrap();
+        drop(store);
+
+        let restored = AgentStore::open(&path).unwrap();
+        let page = restored.events_after(0, 10).await;
+        assert_eq!(page.events.len(), 1);
+        assert_eq!(page.latest_cursor, 1);
+        let next = restored.append(test_event("three", "ok")).await.unwrap();
         assert_eq!(next.event.seq, 2);
         let _ = std::fs::remove_file(&path);
     }
@@ -1601,16 +1619,12 @@ mod tests {
         assert!(err.contains("left in place"), "{err}");
         assert!(!path.exists());
         assert!(backup_of(&path).exists());
+        let prefix = super::tmp_prefix(&path);
         let parent = path.parent().unwrap();
         let tmp_count = std::fs::read_dir(parent)
             .unwrap()
             .filter_map(|entry| entry.ok())
-            .filter(|entry| {
-                entry
-                    .file_name()
-                    .to_string_lossy()
-                    .contains(".geminilink.tmp.")
-            })
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
             .count();
         assert!(
             tmp_count >= 1,
@@ -1621,17 +1635,16 @@ mod tests {
 
         let recovered = AgentStore::open(&path).unwrap();
         let page = recovered.events_after(0, 10).await;
-        // The fsynced temp snapshot is newer than .bak, so it becomes the log.
-        assert_eq!(page.events.len(), 2);
+        // `.bak` is the last installed snapshot. The temp file was not
+        // installed, and the failed append did not publish its cursor.
+        assert_eq!(page.events.len(), 1);
         assert_eq!(page.events[0].id, "one");
-        assert_eq!(page.events[1].id, "two");
-        assert_eq!(page.events[1].content, "durable-tmp");
-        assert_eq!(page.latest_cursor, 2);
+        assert_eq!(page.latest_cursor, 1);
         let next = recovered
             .append(test_event("three", "after"))
             .await
             .unwrap();
-        assert_eq!(next.event.seq, 3);
+        assert_eq!(next.event.seq, 2);
         assert!(path.is_file());
         assert!(!backup_of(&path).exists());
         let _ = std::fs::remove_file(&path);
@@ -1677,10 +1690,9 @@ mod tests {
         );
         let store = AgentStore::open(&path).unwrap();
         let page = store.events_after(0, 10).await;
-        assert_eq!(page.events.len(), 2);
-        assert_eq!(page.events[0].content, "from-tmp");
-        assert_eq!(page.events[1].content, "newer");
-        assert_eq!(page.latest_cursor, 4);
+        assert_eq!(page.events.len(), 1);
+        assert_eq!(page.events[0].content, "from-bak");
+        assert_eq!(page.latest_cursor, 1);
         assert!(path.is_file());
         assert!(!bak.exists());
         assert!(!finished.exists());
@@ -1688,7 +1700,7 @@ mod tests {
             .append(test_event("three", "continued"))
             .await
             .unwrap();
-        assert_eq!(next.event.seq, 5);
+        assert_eq!(next.event.seq, 2);
         assert!(!backup_of(&path).exists());
         drop(store);
         let _ = std::fs::remove_file(&path);
