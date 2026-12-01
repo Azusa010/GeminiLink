@@ -28,7 +28,7 @@ export function ChatTimeline(props: { items: ChatItem[]; notice: string; gapNoti
     >
       <div class="mx-auto flex max-w-3xl flex-col gap-5">
         <Show when={props.gapNotice}>
-          <div class="flex items-start gap-3 border-2 border-[var(--line)] bg-[var(--paper-soft)] px-4 py-3 text-xs font-semibold leading-5 text-[var(--ink)] shadow-[5px_6px_0_var(--shadow)]">
+          <div class="flex items-start gap-3 border-2 border-[var(--line)] px-4 py-3 text-xs font-semibold leading-5 text-[var(--ink)] shadow-[5px_6px_0_var(--shadow)]" style={{ background: "color-mix(in srgb, var(--warn) 24%, var(--paper))" }}>
             <div class="halftone-pink mt-0.5 h-8 w-8 shrink-0 border border-[var(--line)]" />
             <div class="min-w-0 flex-1">{props.gapNotice}</div>
             <button
@@ -41,7 +41,7 @@ export function ChatTimeline(props: { items: ChatItem[]; notice: string; gapNoti
           </div>
         </Show>
         <Show when={props.notice}>
-          <div class="border-2 border-dashed border-[var(--line)] bg-[var(--paper-soft)] px-4 py-3 text-xs font-semibold leading-5 text-[var(--ink)]">
+          <div class="border-2 border-dashed border-[var(--line)] px-4 py-3 text-xs font-semibold leading-5 text-[var(--ink)]" style={{ background: "color-mix(in srgb, var(--warn) 18%, var(--paper))" }}>
             {props.notice}
           </div>
         </Show>

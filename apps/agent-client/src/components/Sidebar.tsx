@@ -8,13 +8,13 @@ function rootsOf(status: BridgeStatus | null): RootInfo[] {
 export function Sidebar(props: { mode: BridgeMode; status: BridgeStatus | null; cursor: string; polling: boolean }) {
   const roots = () => rootsOf(props.status)
   return (
-    <aside class="relative min-h-0 flex-1 overflow-hidden">
+    <aside class="relative min-h-0 flex-1 overflow-y-auto">
       <div class="halftone-pink absolute -left-28 top-4 h-[430px] w-[430px] rounded-full opacity-80" />
       <div class="absolute -left-10 top-28 h-72 w-72 rounded-full bg-white/25 blur-[1px]" />
       <div class="halftone-cyan absolute left-24 top-52 h-52 w-52 rounded-full opacity-70" />
       <div class="absolute left-2 top-14 h-40 w-64 rounded-full border-[3px] border-white/70" />
 
-      <div class="relative z-10 flex h-full min-h-0 flex-col">
+      <div class="relative z-10 flex min-h-full flex-col">
         <div class="w-fit border-2 border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-[10px] font-black tracking-[0.18em] text-[var(--ink)] shadow-[4px_5px_0_var(--shadow)]">
           GEMINILINK / TASK MODE
         </div>
@@ -63,11 +63,12 @@ export function Sidebar(props: { mode: BridgeMode; status: BridgeStatus | null; 
             </div>
           }>
             <div class="flex max-w-[560px] flex-wrap gap-2">
-              <For each={roots().slice(0, 3)}>
+              <For each={roots()}>
                 {(root, index) => (
                   <div class={`border-2 border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)] shadow-[5px_6px_0_var(--shadow)] ${index() % 2 ? "rotate-[1deg]" : "rotate-[-1deg]"}`}>
                     <div class="max-w-44 truncate text-xs font-black">{root.alias}</div>
                     <div class="mt-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">{root.read_only ? "read only" : "writable"}</div>
+                    <div class="mt-0.5 max-w-44 truncate font-mono text-[9px] text-[var(--muted)]" title={root.path}>{root.path}</div>
                   </div>
                 )}
               </For>

@@ -27,7 +27,7 @@ export function SettingsDialog(props: { config: BridgeConfig; onSave: (config: B
       </DialogTrigger>
       <DialogContent class="hard-card border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] ring-[var(--line)] sm:max-w-md">
         <DialogHeader>
-          <DialogTitle class="editorial-display text-3xl font-extrabold text-[var(--ink)]">Bridge connection</DialogTitle>
+          <DialogTitle class="editorial-display text-3xl font-extrabold text-[var(--ink)]">Bridge 连接</DialogTitle>
           <DialogDescription class="font-semibold text-[var(--muted)]">填写本地或 Cloudflare Tunnel 暴露的 Bridge 地址和访问 token。</DialogDescription>
         </DialogHeader>
         <div class="space-y-4">

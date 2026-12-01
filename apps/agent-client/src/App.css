@@ -116,7 +116,7 @@ body {
 }
 
 .editorial-mono {
-  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   letter-spacing: 0.12em;
 }
 
@@ -150,7 +150,7 @@ body {
 }
 
 .brand-gradient {
-  background: linear-gradient(135deg, var(--accent), var(--accent-2) 55%, var(--accent-3));
+  background: linear-gradient(135deg, var(--accent), var(--accent-2) 58%, #4338ca);
 }
 
 .editorial-button {

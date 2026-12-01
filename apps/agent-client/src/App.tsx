@@ -1,4 +1,4 @@
-import { createSignal, onCleanup } from "solid-js"
+import { createSignal, onCleanup, Show } from "solid-js"
 import "./App.css"
 
 import { AGENT_API, apiFetch, configureNativeBridge, createRecentEventCache, defaultBaseUrl, isMissingEndpoint, normalizeBaseUrl, nowIso, uid } from "@ui/lib/bridge"
@@ -82,6 +82,26 @@ function toChatItem(raw: unknown): ChatItem | null {
   return null
 }
 
+function consoleLabel(mode: BridgeMode) {
+  return {
+    live: "Live Agent",
+    preview: "Preview Agent",
+    offline: "Bridge Offline",
+    paused: "Polling Paused",
+    checking: "Checking Bridge",
+  }[mode]
+}
+
+function consoleDescription(mode: BridgeMode) {
+  return {
+    live: "Gemini 正在通过 polling bridge 处理 workspace 里的变更。",
+    preview: "Agent API 尚未接入，当前展示本地预览事件。",
+    offline: "Bridge 当前不可达；恢复后事件流会自动继续同步。",
+    paused: "轮询已暂停，恢复后继续接收 Agent 事件。",
+    checking: "正在检查 Bridge 连接和 agent 事件流。",
+  }[mode]
+}
+
 function App() {
   const [config, setConfig] = createSignal<BridgeConfig>(loadConfig())
   const [mode, setMode] = createSignal<BridgeMode>("checking")
@@ -95,6 +115,7 @@ function App() {
   let pollingInFlight = false
   let configurationError = ""
   const [streamGapNotice, setStreamGapNotice] = createSignal("")
+  const [opsOpen, setOpsOpen] = createSignal(false)
   const seenEvents = createRecentEventCache()
 
   function patchItem(id: string, patch: Partial<ChatItem>) {
@@ -339,6 +360,7 @@ function App() {
           <div class="flex items-center gap-2">
             <Button variant="ghost" size="sm" class="editorial-button h-9 px-3 text-xs font-black" onClick={togglePaused}>{paused() ? "恢复轮询" : "暂停轮询"}</Button>
             <Button variant="ghost" size="sm" class="editorial-button hidden h-9 px-3 text-xs font-black sm:inline-flex" onClick={reconnect}>重新连接</Button>
+            <Button variant="ghost" size="sm" class="editorial-button h-9 px-3 text-xs font-black lg:hidden" onClick={() => setOpsOpen(true)}>运维信息</Button>
             <ConnectionWizard config={config()} onSave={saveConfig} onReconnect={reconnect} />
             <SettingsDialog config={config()} onSave={saveConfig} onReconnect={reconnect} />
           </div>
@@ -353,9 +375,9 @@ function App() {
           <main class="hard-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[38px] bg-[var(--paper)] text-[var(--ink)]">
             <div class="flex shrink-0 items-start justify-between gap-4 border-b-2 border-[var(--line)] px-5 py-4 sm:px-7">
               <div class="min-w-0">
-                <div class="w-fit bg-[var(--user-bg)] px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-[0.16em] text-[var(--user-text)]">Live Agent</div>
+                <div class="w-fit bg-[var(--user-bg)] px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-[0.16em] text-[var(--user-text)]">{consoleLabel(mode())}</div>
                 <h2 class="editorial-display mt-2 truncate text-4xl font-extrabold">Agent wake</h2>
-                <p class="mt-1 truncate text-xs font-semibold text-[var(--muted)]">Gemini 正在通过 polling bridge 处理 workspace 里的变更。</p>
+                <p class="mt-1 truncate text-xs font-semibold text-[var(--muted)]">{consoleDescription(mode())}</p>
               </div>
               <StatusPill mode={mode()} class="mt-1 shrink-0" />
             </div>
@@ -363,6 +385,21 @@ function App() {
             <Composer disabled={mode() === "offline" || mode() === "checking"} onSend={sendMessage} />
           </main>
         </div>
+
+        <Show when={opsOpen()}>
+          <div class="fixed inset-0 z-50 bg-black/55 lg:hidden" onClick={() => setOpsOpen(false)}>
+            <div class="absolute right-0 top-0 h-full w-[min(430px,94vw)] overflow-y-auto border-l-2 border-[var(--line)] bg-[var(--paper)] p-4 text-[var(--ink)]" onClick={(event) => event.stopPropagation()}>
+              <div class="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <div class="editorial-mono text-[9px] font-black text-[var(--accent-2)]">OPERATIONS</div>
+                  <div class="editorial-display text-2xl font-extrabold">Bridge context</div>
+                </div>
+                <button type="button" class="editorial-button px-2.5 py-1.5 text-xs font-black" onClick={() => setOpsOpen(false)}>关闭</button>
+              </div>
+              <Inspector status={status()} mode={mode()} class="max-h-none shadow-none" />
+            </div>
+          </div>
+        </Show>
       </div>
     </div>
   )

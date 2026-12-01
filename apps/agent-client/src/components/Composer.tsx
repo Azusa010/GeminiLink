@@ -35,7 +35,7 @@ export function Composer(props: { disabled: boolean; onSend: (content: string) =
           }}
         />
         <div class="mt-2 flex items-center justify-between gap-3 border-t border-current/20 pt-2.5">
-          <div class="font-mono text-[10px] font-bold uppercase tracking-[0.12em] opacity-65">Enter to send / live polling</div>
+          <div class="font-mono text-[10px] font-bold uppercase tracking-[0.12em] opacity-65">Enter 发送 · Shift+Enter 换行 / live polling</div>
           <Button
             size="sm"
             class="brand-gradient h-10 rounded-full border-2 border-[var(--line)] px-4 text-xs font-black text-white shadow-[3px_4px_0_rgba(0,0,0,.35)] hover:opacity-90"
