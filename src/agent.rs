@@ -407,6 +407,22 @@ fn recover_interrupted_replace(path: &Path) -> Result<(), String> {
         return Ok(());
     }
 
+    // The backup is the last snapshot that was installed as the official log.
+    // A leftover temp file is only the newer uninstalled attempt.
+    if backup.exists() {
+        fs::rename(&backup, path).map_err(|err| {
+            format!(
+                "Failed to recover agent event log '{}' from '{}': {err}",
+                path.display(),
+                backup.display()
+            )
+        })?;
+        for tmp in list_tmp_files(path) {
+            let _ = fs::remove_file(tmp);
+        }
+        return Ok(());
+    }
+
     let mut complete_tmps: Vec<PathBuf> = list_tmp_files(path)
         .into_iter()
         .filter(|tmp| snapshot_is_complete(tmp))
@@ -420,26 +436,12 @@ fn recover_interrupted_replace(path: &Path) -> Result<(), String> {
                 tmp.display()
             )
         })?;
-        if backup.exists() {
-            let _ = fs::remove_file(&backup);
-        }
         for leftover in complete_tmps {
             let _ = fs::remove_file(leftover);
         }
         for leftover in list_tmp_files(path) {
             let _ = fs::remove_file(leftover);
         }
-        return Ok(());
-    }
-
-    if backup.exists() {
-        fs::rename(&backup, path).map_err(|err| {
-            format!(
-                "Failed to recover agent event log '{}' from '{}': {err}",
-                path.display(),
-                backup.display()
-            )
-        })?;
     }
     Ok(())
 }
@@ -906,7 +908,7 @@ pub async fn post_agent_message(
     };
     let outcome = match state.agent.append(event).await {
         Ok(outcome) => outcome,
-        Err(message) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, message),
+        Err(message) => return err_json(StatusCode::SERVICE_UNAVAILABLE, message),
     };
     state.audit.record(
         &token.id,
@@ -942,7 +944,7 @@ pub async fn post_agent_event(
     };
     let outcome = match state.agent.append(event).await {
         Ok(outcome) => outcome,
-        Err(message) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, message),
+        Err(message) => return err_json(StatusCode::SERVICE_UNAVAILABLE, message),
     };
     state.audit.record(
         &token.id,
@@ -1545,9 +1547,14 @@ mod tests {
 
         let recovered = AgentStore::open(&path).unwrap();
         let page = recovered.events_after(0, 10).await;
-        assert_eq!(page.events.len(), 2);
-        assert_eq!(page.events[1].id, "two");
-        assert_eq!(page.latest_cursor, 2);
+        assert_eq!(page.events.len(), 1);
+        assert_eq!(page.events[0].id, "one");
+        assert_eq!(page.latest_cursor, 1);
+        let next = recovered
+            .append(test_event("three", "after"))
+            .await
+            .unwrap();
+        assert_eq!(next.event.seq, 2);
         assert!(path.exists());
         assert!(!backup_of(&path).exists());
         let _ = std::fs::remove_file(&path);
@@ -1590,12 +1597,30 @@ mod tests {
         );
         let store = AgentStore::open(&path).unwrap();
         let page = store.events_after(0, 10).await;
-        assert_eq!(page.events.len(), 2);
-        assert_eq!(page.events[1].content, "newer");
+        assert_eq!(page.events.len(), 1);
+        assert_eq!(page.events[0].content, "from-bak");
         let next = store
             .append(test_event("three", "continued"))
             .await
             .unwrap();
+        assert_eq!(next.event.seq, 2);
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+
+        write_snapshot(
+            &finished,
+            5,
+            &[
+                event_with_seq("one", "from-tmp", 1),
+                event_with_seq("two", "newer", 4),
+            ],
+        );
+        assert!(!bak.exists());
+        let store = AgentStore::open(&path).unwrap();
+        let page = store.events_after(0, 10).await;
+        assert_eq!(page.events.len(), 2);
+        assert_eq!(page.events[1].content, "newer");
+        let next = store.append(test_event("four", "after-tmp")).await.unwrap();
         assert_eq!(next.event.seq, 5);
         let before = std::fs::read(&path).unwrap();
         drop(store);
