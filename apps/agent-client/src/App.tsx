@@ -92,6 +92,7 @@ function App() {
   let timer: number | undefined
   let previewSeeded = false
   let pollingInFlight = false
+  let configurationError = ""
   const seenEvents = createRecentEventCache()
 
   function patchItem(id: string, patch: Partial<ChatItem>) {
@@ -151,10 +152,10 @@ function App() {
     return `${config().baseUrl}:event:${serialized.length}:${hashText(serialized)}`
   }
 
-  type PollResult = { kind: "live" | "preview" | "error"; message?: string }
+  type PollResult = { kind: "live" | "preview" | "paused" | "error"; message?: string }
 
   async function pollOnce(): Promise<PollResult> {
-    if (paused()) return { kind: "error" }
+    if (paused()) return { kind: "paused" }
     try {
       const data = await apiFetch<{ cursor?: string | number; events?: unknown[] }>(
         config(),
@@ -179,11 +180,13 @@ function App() {
     try {
       await refreshStatus()
       const result = await pollOnce()
+      if (result.kind === "paused" || paused()) return
       if (result.kind === "live") enterLive()
       else if (result.kind === "preview") enterPreview()
       else {
         setMode("offline")
-        setNotice(result.message ? `Bridge 同步失败：${result.message}` : "无法连接 Bridge。请确认 geminilink 正在运行，并检查 URL/token。")
+        const syncNotice = result.message ? `Bridge 同步失败：${result.message}` : "无法连接 Bridge。请确认 geminilink 正在运行，并检查 URL/token。"
+        setNotice(configurationError ? `${configurationError}；${syncNotice}` : syncNotice)
       }
     } finally {
       pollingInFlight = false
@@ -204,9 +207,11 @@ function App() {
   async function configureAndStart() {
     try {
       await configureNativeBridge(config())
+      configurationError = ""
     } catch (error) {
+      configurationError = `Bridge 配置无效：${error instanceof Error ? error.message : String(error)}`
       setMode("offline")
-      setNotice(`Bridge 配置无效：${error instanceof Error ? error.message : String(error)}`)
+      setNotice(configurationError)
     }
     startPolling()
   }
@@ -225,9 +230,12 @@ function App() {
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
     setConfig(normalized)
-    void configureNativeBridge(normalized).catch((error: unknown) => {
+    void configureNativeBridge(normalized).then(() => {
+      configurationError = ""
+    }).catch((error: unknown) => {
+      configurationError = `Bridge 配置无效：${error instanceof Error ? error.message : String(error)}`
       setMode("offline")
-      setNotice(`Bridge 配置无效：${error instanceof Error ? error.message : String(error)}`)
+      setNotice(configurationError)
     })
   }
 

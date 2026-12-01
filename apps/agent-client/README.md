@@ -26,4 +26,8 @@ The UI expects the polling-v1 bridge contract:
 
 If the agent endpoints do not exist yet, the client automatically enters preview mode and generates local simulated events so the interaction model can still be validated.
 
+## Known limitations
+
+The Tauri bridge proxy caps each response at 1 MiB. Until the polling contract can return a cursor for an oversized batch, the client cannot safely skip that batch automatically; synchronization will keep surfacing the concrete size-limit error. If this happens, reduce the batch/event payload size or clear/reset the client cursor before reconnecting.
+
 Design target: `design/agent-bridge-design.svg`.
