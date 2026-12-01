@@ -62,8 +62,11 @@ jobs:
       - name: Type-check frontend
         run: npx tsc --noEmit
 
+      - name: Test frontend
+        run: npm test
+
       - name: Build frontend
         run: npm run build
 
-      - name: Check Tauri Rust crate
-        run: cargo check --manifest-path src-tauri/Cargo.toml
+      - name: Test Tauri Rust crate
+        run: cargo test --manifest-path src-tauri/Cargo.toml

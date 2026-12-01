@@ -14,15 +14,23 @@ function formatTime(value: string) {
 
 export function ChatTimeline(props: { items: ChatItem[]; notice: string }) {
   let scroller: HTMLDivElement | undefined
+  let stickToBottom = true
   createEffect(
     () => props.items.length,
     () => queueMicrotask(() => {
-      if (scroller) scroller.scrollTop = scroller.scrollHeight
+      if (scroller && stickToBottom) scroller.scrollTop = scroller.scrollHeight
     }),
   )
 
   return (
-    <div ref={scroller} class="flex-1 overflow-y-auto px-5 py-6">
+    <div
+      ref={scroller}
+      class="flex-1 overflow-y-auto px-5 py-6"
+      onScroll={() => {
+        if (!scroller) return
+        stickToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 96
+      }}
+    >
       <div class="mx-auto flex max-w-3xl flex-col gap-5">
         <Show when={props.notice}>
           <div class="rounded-2xl border border-yellow-400/20 bg-yellow-400/10 px-4 py-3 text-xs leading-5 text-yellow-100">

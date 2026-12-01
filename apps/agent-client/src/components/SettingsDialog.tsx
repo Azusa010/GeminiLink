@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js"
+import { createSignal, untrack } from "solid-js"
 import type { BridgeConfig } from "@ui/lib/types"
 import { Button } from "@ui/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@ui/components/ui/dialog"
@@ -6,8 +6,8 @@ import { Input } from "@ui/components/ui/input"
 
 export function SettingsDialog(props: { config: BridgeConfig; onSave: (config: BridgeConfig) => void; onReconnect: () => void }) {
   const [open, setOpen] = createSignal(false)
-  const [baseUrl, setBaseUrl] = createSignal(props.config.baseUrl)
-  const [token, setToken] = createSignal(props.config.token)
+  const [baseUrl, setBaseUrl] = createSignal(untrack(() => props.config.baseUrl))
+  const [token, setToken] = createSignal(untrack(() => props.config.token))
 
   function save() {
     props.onSave({ baseUrl: baseUrl(), token: token() })
@@ -15,7 +15,13 @@ export function SettingsDialog(props: { config: BridgeConfig; onSave: (config: B
   }
 
   return (
-    <Dialog open={open()} onOpenChange={setOpen}>
+    <Dialog open={open()} onOpenChange={(nextOpen) => {
+      if (nextOpen) {
+        setBaseUrl(props.config.baseUrl)
+        setToken(props.config.token)
+      }
+      setOpen(nextOpen)
+    }}>
       <DialogTrigger class="inline-flex h-7 items-center rounded-lg border border-white/10 bg-white/[0.03] px-2.5 text-xs font-medium text-slate-300 transition hover:bg-white/10">
         连接设置
       </DialogTrigger>

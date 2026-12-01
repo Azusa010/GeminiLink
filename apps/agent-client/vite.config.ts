@@ -19,6 +19,16 @@ export default defineConfig(() => ({
     port: 1420,
     strictPort: true,
     host: host || false,
+    proxy: {
+      "/api/agent": {
+        target: "http://127.0.0.1:18790",
+        changeOrigin: true,
+      },
+      "/_ui": {
+        target: "http://127.0.0.1:18790",
+        changeOrigin: true,
+      },
+    },
     hmr: host
       ? {
           protocol: "ws",

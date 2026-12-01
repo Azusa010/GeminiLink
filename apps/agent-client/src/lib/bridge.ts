@@ -8,6 +8,7 @@ export const AGENT_API = {
 }
 
 export function defaultBaseUrl() {
+  if (import.meta.env.DEV && location.port === "1420") return location.origin
   return "http://127.0.0.1:18790"
 }
 
@@ -46,6 +47,11 @@ function responseError(data: unknown, status: number): BridgeHttpError {
 
 function inTauri() {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
+}
+
+export async function configureNativeBridge(config: BridgeConfig) {
+  if (!inTauri()) return
+  await invoke("configure_bridge", { baseUrl: normalizeBaseUrl(config.baseUrl) })
 }
 
 export async function apiFetch<T>(config: BridgeConfig, path: string, options: RequestInit = {}): Promise<T> {

@@ -28,7 +28,7 @@ export function Composer(props: { disabled: boolean; onSend: (content: string) =
           class="max-h-36 min-h-14 resize-none border-0 bg-transparent px-1.5 py-1 text-sm shadow-none focus-visible:border-transparent focus-visible:ring-0"
           onInput={(event) => setValue(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
               event.preventDefault()
               void send()
             }
