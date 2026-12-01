@@ -1,0 +1,41 @@
+name: Build Windows Binary
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run unit tests
+        run: cargo test
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Package Windows release zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/geminilink-windows-x86_64 | Out-Null
+          Copy-Item target/release/geminilink.exe dist/geminilink-windows-x86_64/
+          Copy-Item geminilink.example.json dist/geminilink-windows-x86_64/
+          Copy-Item -Recurse scripts dist/geminilink-windows-x86_64/
+          Copy-Item -Recurse gemini-skill dist/geminilink-windows-x86_64/
+          Copy-Item README.md dist/geminilink-windows-x86_64/
+          Compress-Archive -Path dist/geminilink-windows-x86_64/* -DestinationPath dist/geminilink-windows-x86_64.zip -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: geminilink-windows-x86_64
+          path: dist/geminilink-windows-x86_64.zip

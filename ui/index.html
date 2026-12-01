@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeminiLink 本地控制台</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #171a24;
+      --border: #262b3d;
+      --text: #e6e9f2;
+      --muted: #8f98b2;
+      --accent: #4c8dff;
+      --ok: #2ecc71;
+      --warn: #f1c40f;
+      --err: #ff5c5c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 22px; letter-spacing: 0.3px; }
+    .badge {
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: #1d2c24; color: var(--ok); border: 1px solid #284b37;
+    }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px;
+    }
+    .card h2 { margin: 0 0 12px 0; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+    pre {
+      background: #0b0d12; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; overflow-x: auto; font-size: 12px; line-height: 1.5; margin: 0;
+    }
+    button {
+      background: var(--accent); color: #fff; border: none; border-radius: 8px;
+      padding: 8px 14px; font-size: 13px; cursor: pointer; margin-top: 10px;
+    }
+    button:hover { opacity: 0.9; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .ok { color: var(--ok); }
+    .conflict { color: var(--warn); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>GeminiLink 本地控制台</h1>
+        <div id="device" style="color: var(--muted); font-size: 13px; margin-top: 4px;">加载中...</div>
+      </div>
+      <span id="statusBadge" class="badge">Connecting...</span>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>发送给 Gemini Task 的连接信息</h2>
+        <pre id="promptBox" class="mono">等待隧道就绪...</pre>
+        <button onclick="copyPrompt()">复制连接信息</button>
+      </div>
+      <div class="card">
+        <h2>已授权目录（Roots）</h2>
+        <div id="rootsBox" style="font-size: 13px; line-height: 1.7;">加载中...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>实时操作审计日志（最近 200 条）</h2>
+      <table>
+        <thead>
+          <tr><th>时间</th><th>动作</th><th>目标</th><th>状态</th><th>耗时</th></tr>
+        </thead>
+        <tbody id="auditBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let currentPrompt = "";
+    async function refresh() {
+      try {
+        const res = await fetch("/_ui/status");
+        const data = await res.json();
+        document.getElementById("device").textContent =
+          `设备: ${data.device_name}  |  本地监听: ${data.bind_addr}  |  隧道模式: ${data.tunnel.mode}`;
+        document.getElementById("statusBadge").textContent =
+          `Tunnel: ${data.tunnel.status}`;
+
+        const url = data.tunnel.public_url || `http://${data.bind_addr}`;
+        const tok = data.tokens[0];
+        currentPrompt =
+`使用 geminilink 技能连接我的本地 Windows 电脑：
+- GEMINILINK_URL: ${url}
+- GEMINILINK_TOKEN: ${tok ? tok.secret : ""}
+- 设备名: ${data.device_name}`;
+        document.getElementById("promptBox").textContent = currentPrompt;
+
+        const rootsHtml = data.tokens.map(t =>
+          `<div><strong>${t.name}</strong> (exec: ${t.allow_exec ? "开启" : "关闭"})<ul>` +
+          t.roots.map(r => `<li class="mono">[${r.alias}] ${r.path} ${r.read_only ? "(只读)" : "(可读写)"}</li>`).join("") +
+          `</ul></div>`
+        ).join("");
+        document.getElementById("rootsBox").innerHTML = rootsHtml;
+
+        const tbody = document.getElementById("auditBody");
+        tbody.innerHTML = data.recent_audit.slice(0, 30).map(a =>
+          `<tr>
+            <td class="mono">${a.ts.replace("T", " ").slice(0, 19)}</td>
+            <td class="mono">${a.action}</td>
+            <td class="mono">${a.target}</td>
+            <td class="${a.status === "ok" ? "ok" : "conflict"}">${a.status}</td>
+            <td class="mono">${a.duration_ms} ms</td>
+          </tr>`
+        ).join("");
+      } catch (e) {
+        document.getElementById("statusBadge").textContent = "Disconnected";
+      }
+    }
+    function copyPrompt() {
+      navigator.clipboard.writeText(currentPrompt);
+      alert("已复制到剪贴板，可直接粘贴到 Gemini Task 对话中！");
+    }
+    refresh();
+    setInterval(refresh, 3000);
+  </script>
+</body>
+</html>
