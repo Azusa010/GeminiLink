@@ -11,6 +11,11 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, Optional
 
+DEFAULT_USER_AGENT = (
+    "Mozilla/5.0 (compatible; Google-Agent; "
+    "+https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
+)
+
 
 def api_request(
     base_url: str,
@@ -30,7 +35,7 @@ def api_request(
     data = None
     headers = {
         "Accept": "application/json",
-        "User-Agent": "GeminiLink-CLI/0.1",
+        "User-Agent": os.environ.get("GEMINILINK_USER_AGENT", DEFAULT_USER_AGENT),
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"

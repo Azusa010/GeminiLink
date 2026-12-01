@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2021"
 description = "High-performance local Windows/cross-platform file & command bridge for Gemini Task Mode, built for dual-wielding with Antigravity."
 license = "MIT"
+repository = "https://github.com/Azusa010/GeminiLink"
+homepage = "https://github.com/Azusa010/GeminiLink"
+readme = "README.md"
+keywords = ["gemini", "antigravity", "ai-agent", "cloudflare-tunnel", "rust"]
+categories = ["command-line-utilities", "development-tools", "web-programming::http-server"]
 
 [dependencies]
 axum = "0.7"

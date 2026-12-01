@@ -1,14 +1,16 @@
 # GeminiLink
 
+[English](README_EN.md) | **简体中文**
+
 面向 **Gemini Task Mode** 的高性能本地文件与受控命令桥接器（**Rust + Tokio + Axum**），专为与 **Antigravity 双持开发** 设计。受 [Aenvo/MuseLink](https://github.com/Aenvo/MuseLink) 启发，零公网服务器、单文件二进制、内置本地控制台与防冲突锁。
 
 ## 核心特性
 
-- **高性能单二进制（Rust + Axum + Tokio）**：极低内存占用，无 Node/Python 运行时依赖，内置单页本地控制台（`http://127.0.0.1:18790/_ui`）。
-- **零公网服务器穿透**：自动拉起 `cloudflared` [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)（免账号、免域名），也支持固定域名 Named Tunnel。
+- **高性能单二进制（Rust + Axum + Tokio）**：零 Node/Python 运行时依赖，极低内存占用，内置单页本地控制台（`http://127.0.0.1:18790/_ui`，自动拦截经公网隧道转发的访问）。
+- **零公网服务器穿透**：内置 `cloudflared` [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)（免账号、免域名），支持固定域名 Named Tunnel，也兼容 Windows 自带 SSH 隧道（`localhost.run`）作为零配置备选。
 - **专为 Antigravity 双持设计的防冲突机制**：
-  - **SHA-256 乐观锁**：`GET /read` 返回文件 `sha256`；`POST /write` 与 `POST /patch` 支持 `expected_sha256`，若 Antigravity 在此期间修改了同一文件，自动返回 `409 Conflict` 并附带最新哈希，杜绝静默覆盖。
-  - **原子写入（Atomic Write）**：通过同目录临时文件 + 原子重命名落盘，避免 Antigravity 文件监听器读到半写入状态。
+  - **SHA-256 乐观锁**：`GET /read` 返回文件 `sha256`；`POST /write` 与 `POST /patch` 支持 `expected_sha256`，若 Antigravity 在此期间修改了同一文件，服务端返回 `409 Conflict` 并附带最新哈希，杜绝静默覆盖。
+  - **原子写入（Atomic Write）**：通过同目录临时文件 + 原子重命名落盘，避免本地 IDE 文件监听器读到半写入状态。
   - **Git Worktree 一键隔离**：附带 `scripts/setup-worktree.ps1`，让 Antigravity 在主目录开发、Gemini Task 在独立 worktree 分支并行推进。
 - **纵深安全防护**：
   - 常量时间 Bearer Token 校验与按 Token 隔离的授权目录（`roots`）。
@@ -25,13 +27,19 @@
   cargo build --release
   Copy-Item target\release\geminilink.exe .
   ```
-- **方式 B（免本地装 Rust）**：直接推送到你的 GitHub 仓库，内置的 `.github/workflows/build-windows.yml` 会自动运行测试并打包 `geminilink-windows-x86_64.zip`。
+- **方式 B（GitHub Actions 自动构建）**：在 [Actions](https://github.com/Azusa010/GeminiLink/actions) 页面直接下载自动构建好的 `geminilink-windows-x86_64.zip`。
 
-### 2. 安装 Cloudflare Tunnel 客户端（零服务器穿透）
+### 2. 准备公网隧道（无需购买服务器）
 
+推荐安装 `cloudflared`：
 ```powershell
 winget install --id Cloudflare.cloudflared
 ```
+
+> **备选方案（免安装 / 遇到 Cloudflare 429 限流时）**：可直接在第二个 PowerShell 窗口运行 Windows 自带 SSH：
+> ```powershell
+> ssh -F NUL -o ServerAliveInterval=30 -R 80:127.0.0.1:18790 nokey@localhost.run
+> ```
 
 ### 3. 为 Antigravity 双持准备隔离 Worktree（推荐）
 
@@ -45,13 +53,13 @@ winget install --id Cloudflare.cloudflared
 .\scripts\start-geminilink.ps1
 ```
 
-启动后会自动打开 `http://127.0.0.1:18790/_ui`（仅本机可访问，公网隧道请求会被拦截），点击 **「复制连接信息」** 即可获得临时 `trycloudflare.com` 地址与 Bearer Token。
+启动后会自动打开 `http://127.0.0.1:18790/_ui`，点击 **「复制连接信息」** 即可获得公网隧道地址与 Bearer Token。
 
-### 5. 在 Gemini 中安装配套 Skill 并开启联网
+### 5. 在 Gemini 中启用联网并安装 Skill
 
-1. 在 Gemini 设置中开启 **「远程电脑联网」**。
+1. 打开 Gemini 网页版：**设置 → 任务设置 → 开启「远程电脑网络访问」**。
 2. 将仓库中的 `gemini-skill/` 目录上传到 Gemini 的 Skills 管理器。
-3. 在 Gemini Task 对话中粘贴本地控制台生成的连接信息，即可让 Gemini 直接搜索、阅读、局部 Patch 和修改你的本地项目。
+3. 在 Gemini Task 对话中粘贴连接信息，即可让 Gemini 直接搜索、阅读、局部 Patch 和修改你的本地项目。
 
 ## HTTP API 速览
 
@@ -68,3 +76,7 @@ winget install --id Cloudflare.cloudflared
 | `POST /exec` | 提交白名单命令（默认关闭） |
 | `GET /exec/:job_id` | 查询异步命令输出与状态 |
 | `POST /exec/:job_id/cancel` | 终止正在运行的命令 |
+
+## License
+
+[MIT](LICENSE)

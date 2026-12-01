@@ -1,0 +1,64 @@
+# GeminiLink
+
+**English** | [简体中文](README.md)
+
+High-performance local file & allowlisted command bridge for **Gemini Task Mode**, written in **Rust (Tokio + Axum)** and built specifically for **dual-wielding Gemini Task alongside Antigravity**. Inspired by [Aenvo/MuseLink](https://github.com/Aenvo/MuseLink).
+
+## Highlights
+
+- **Single Native Binary (Rust + Axum + Tokio)**: No Node.js or Python runtime required on your PC; includes an embedded localhost-only Web UI (`http://127.0.0.1:18790/_ui`) that blocks tunneled requests automatically.
+- **Zero-Server Tunneling**: Automatically launches `cloudflared` [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) (no account or domain needed), supports Cloudflare Named Tunnels for fixed URLs, and works seamlessly with zero-install SSH reverse tunnels (`localhost.run`).
+- **Built for Antigravity Dual-Wielding**:
+  - **SHA-256 Optimistic Concurrency Lock**: `GET /read` returns the file's `sha256`; `POST /write` and `POST /patch` accept `expected_sha256` and return `409 Conflict` with the latest hash if Antigravity modified the file in parallel.
+  - **Atomic File Writes**: Writes to a sibling temp file and renames atomically so local IDE watchers never read partial files.
+  - **One-Click Git Worktree Isolation**: Includes `scripts/setup-worktree.ps1` so Antigravity works on your main checkout while Gemini Task works on an isolated sibling `git worktree` branch.
+- **Defense-in-Depth Security**:
+  - Constant-time Bearer token authentication with per-token scoped roots (`read_only` supported).
+  - Canonicalized `PathGuard` blocking `..` traversal, symlink escapes, and sensitive files (`.env`, `*.key`, `*.pem`, `.git/config`, SSH keys).
+  - Command execution is **disabled by default**; when enabled, enforces a strict command allowlist (blocking shell chaining operators `&&`, `;`, `|`), strips secret environment variables, and enforces timeouts.
+  - Full JSONL audit trail (`geminilink-audit.jsonl`).
+
+## Quick Start (Windows)
+
+### 1. Build or Download `geminilink.exe`
+
+```powershell
+cargo build --release
+Copy-Item target\release\geminilink.exe .
+```
+Or download the pre-built artifact from [GitHub Actions](https://github.com/Azusa010/GeminiLink/actions).
+
+### 2. Install Cloudflare Tunnel (No VPS Needed)
+
+```powershell
+winget install --id Cloudflare.cloudflared
+```
+
+> **Fallback (if Quick Tunnel hits HTTP 429 on a shared IP)**: Run Windows built-in SSH in a second terminal:
+> ```powershell
+> ssh -F NUL -o ServerAliveInterval=30 -R 80:127.0.0.1:18790 nokey@localhost.run
+> ```
+
+### 3. Optional: Create an Isolated Git Worktree for Dual-Wielding
+
+```powershell
+.\scripts\setup-worktree.ps1 -RepoPath "C:\Projects\my-app" -BranchName "gemini/work"
+```
+
+### 4. Launch GeminiLink
+
+```powershell
+.\scripts\start-geminilink.ps1
+```
+
+Your browser will open `http://127.0.0.1:18790/_ui`. Copy the connection block from the dashboard.
+
+### 5. Connect from Gemini Task Mode
+
+1. In Gemini Web, enable **Settings → Task settings → Network access for remote computer**.
+2. Upload the `gemini-skill/` folder in Gemini's Skills Manager.
+3. Paste your `GEMINILINK_URL` and `GEMINILINK_TOKEN` into a Gemini Task chat.
+
+## License
+
+[MIT](LICENSE)
