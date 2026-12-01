@@ -324,29 +324,45 @@ function App() {
   onCleanup(() => stopPolling())
 
   return (
-    <div class="dark h-screen overflow-hidden bg-[#080c12] font-sans text-slate-200 antialiased">
-      <div class="flex h-full">
-        <Sidebar mode={mode()} status={status()} cursor={cursor()} polling={!paused()} />
-        <main class="flex min-w-0 flex-1 flex-col bg-[radial-gradient(circle_at_top_left,rgba(87,100,242,0.12),transparent_28%),#0a0f16]">
-          <header class="flex h-14 shrink-0 items-center justify-between border-b border-white/5 bg-[#0a0f16]/80 px-5 backdrop-blur">
+    <div class="editorial-app h-screen overflow-hidden font-sans antialiased">
+      <div class="relative z-10 flex h-full flex-col">
+        <header class="flex h-[72px] shrink-0 items-center justify-between px-5 sm:px-8">
+          <div class="flex min-w-0 items-center gap-3">
+            <div class="brand-gradient grid size-10 place-items-center rounded-full border-2 border-white/80 shadow-[4px_5px_0_rgba(0,0,0,.25)]">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="white" aria-hidden="true"><path d="M12 2c.7 5.2 2.1 6.5 10 7-7.9.5-9.3 1.8-10 7-.7-5.2-2.1-6.5-10-7 7.9-.5 9.3-1.8 10-7Z" /></svg>
+            </div>
             <div class="min-w-0">
-              <div class="flex items-center gap-3">
-                <h1 class="truncate text-sm font-bold text-slate-100">Gemini Task Mode Bridge</h1>
-                <StatusPill mode={mode()} />
+              <div class="text-lg font-black tracking-tight text-white">GeminiLink</div>
+              <div class="hidden truncate font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white/55 sm:block">{config().baseUrl}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <Button variant="ghost" size="sm" class="editorial-button h-9 px-3 text-xs font-black" onClick={togglePaused}>{paused() ? "恢复轮询" : "暂停轮询"}</Button>
+            <Button variant="ghost" size="sm" class="editorial-button hidden h-9 px-3 text-xs font-black sm:inline-flex" onClick={reconnect}>重新连接</Button>
+            <ConnectionWizard config={config()} onSave={saveConfig} onReconnect={reconnect} />
+            <SettingsDialog config={config()} onSave={saveConfig} onReconnect={reconnect} />
+          </div>
+        </header>
+
+        <div class="grid min-h-0 flex-1 gap-6 px-5 pb-6 sm:px-8 lg:grid-cols-[minmax(310px,0.82fr)_minmax(560px,1.18fr)] lg:pb-8">
+          <div class="hidden min-h-0 flex-col gap-4 lg:flex">
+            <Sidebar mode={mode()} status={status()} cursor={cursor()} polling={!paused()} />
+            <Inspector status={status()} mode={mode()} />
+          </div>
+
+          <main class="hard-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[38px] bg-[var(--paper)] text-[var(--ink)]">
+            <div class="flex shrink-0 items-start justify-between gap-4 border-b-2 border-[var(--line)] px-5 py-4 sm:px-7">
+              <div class="min-w-0">
+                <div class="w-fit bg-[var(--user-bg)] px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-[0.16em] text-[var(--user-text)]">Live Agent</div>
+                <h2 class="editorial-display mt-2 truncate text-4xl font-extrabold">Agent wake</h2>
+                <p class="mt-1 truncate text-xs font-semibold text-[var(--muted)]">Gemini 正在通过 polling bridge 处理 workspace 里的变更。</p>
               </div>
-              <div class="mt-0.5 truncate font-mono text-[10px] text-slate-500">{config().baseUrl}</div>
+              <StatusPill mode={mode()} class="mt-1 shrink-0" />
             </div>
-            <div class="flex items-center gap-2">
-              <Button variant="ghost" size="sm" class="text-xs text-slate-400 hover:bg-white/10 hover:text-slate-100" onClick={togglePaused}>{paused() ? "恢复轮询" : "暂停轮询"}</Button>
-              <Button variant="ghost" size="sm" class="text-xs text-slate-400 hover:bg-white/10 hover:text-slate-100" onClick={reconnect}>重新连接</Button>
-              <ConnectionWizard config={config()} onSave={saveConfig} onReconnect={reconnect} />
-              <SettingsDialog config={config()} onSave={saveConfig} onReconnect={reconnect} />
-            </div>
-          </header>
-          <ChatTimeline items={items()} notice={notice()} gapNotice={streamGapNotice()} onDismissGap={() => setStreamGapNotice("")} />
-          <Composer disabled={mode() === "offline" || mode() === "checking"} onSend={sendMessage} />
-        </main>
-        <Inspector status={status()} mode={mode()} />
+            <ChatTimeline items={items()} notice={notice()} gapNotice={streamGapNotice()} onDismissGap={() => setStreamGapNotice("")} />
+            <Composer disabled={mode() === "offline" || mode() === "checking"} onSend={sendMessage} />
+          </main>
+        </div>
       </div>
     </div>
   )

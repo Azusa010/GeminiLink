@@ -1,7 +1,5 @@
 import { For, Show } from "solid-js"
 import type { BridgeMode, BridgeStatus, RootInfo } from "@ui/lib/types"
-import { StatusPill } from "./StatusPill"
-import { Separator } from "@ui/components/ui/separator"
 
 function rootsOf(status: BridgeStatus | null): RootInfo[] {
   return (status?.tokens ?? []).flatMap((token) => token.roots ?? [])
@@ -10,63 +8,71 @@ function rootsOf(status: BridgeStatus | null): RootInfo[] {
 export function Sidebar(props: { mode: BridgeMode; status: BridgeStatus | null; cursor: string; polling: boolean }) {
   const roots = () => rootsOf(props.status)
   return (
-    <aside class="flex h-full w-[232px] shrink-0 flex-col border-r border-white/5 bg-[#0c1119]">
-      <div class="flex items-center gap-3 px-5 pb-5 pt-5">
-        <div class="grid size-10 place-items-center rounded-2xl bg-gradient-to-br from-indigo-400 to-emerald-400 text-slate-950 shadow-lg shadow-indigo-950/30">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
-        </div>
-        <div>
-          <div class="text-[15px] font-bold text-slate-100">Agent Bridge</div>
-          <div class="text-[11px] text-slate-500">桌面客户端</div>
-        </div>
-      </div>
+    <aside class="relative min-h-0 flex-1 overflow-hidden">
+      <div class="halftone-pink absolute -left-28 top-4 h-[430px] w-[430px] rounded-full opacity-80" />
+      <div class="absolute -left-10 top-28 h-72 w-72 rounded-full bg-white/25 blur-[1px]" />
+      <div class="halftone-cyan absolute left-24 top-52 h-52 w-52 rounded-full opacity-70" />
+      <div class="absolute left-2 top-14 h-40 w-64 rounded-full border-[3px] border-white/70" />
 
-      <div class="px-4">
-        <div class="rounded-2xl border border-white/5 bg-[#111927] p-3.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-medium text-slate-200">连接状态</span>
-            <StatusPill mode={props.mode} />
+      <div class="relative z-10 flex h-full min-h-0 flex-col">
+        <div class="w-fit border-2 border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-[10px] font-black tracking-[0.18em] text-[var(--ink)] shadow-[4px_5px_0_var(--shadow)]">
+          GEMINILINK / TASK MODE
+        </div>
+
+        <h1 class="editorial-display mt-9 max-w-[520px] text-[clamp(3.1rem,6vw,5.7rem)] font-black leading-[0.94] text-[var(--hero-text)]">
+          Every visit<br />leaves a wake.
+        </h1>
+        <p class="mt-5 max-w-[430px] text-[15px] font-semibold leading-7 text-[var(--hero-text)]">
+          不是 dashboard。是一条能看见 Agent 行动痕迹的时间线。
+        </p>
+        <p class="mt-2 max-w-[410px] text-xs leading-5 text-[var(--hero-muted)]">
+          Google clarity × Silage editorial texture × Gemini motion
+        </p>
+
+        <div class="mt-8 grid max-w-[520px] grid-cols-3 gap-3">
+          <div class="border-2 border-[var(--line)] bg-[var(--paper)] px-3 py-2.5 text-[var(--ink)] shadow-[5px_6px_0_var(--shadow)]">
+            <div class="editorial-mono text-[9px] font-black text-[var(--accent-2)]">MODE</div>
+            <div class="mt-1 truncate text-sm font-black uppercase">{props.mode}</div>
           </div>
-          <div class="mt-3 space-y-1.5 text-[11px] text-slate-500">
-            <div class="flex justify-between"><span>设备</span><span class="max-w-28 truncate text-slate-300">{props.status?.device_name || "本地设备"}</span></div>
-            <div class="flex justify-between"><span>隧道</span><span class="max-w-28 truncate text-slate-300">{props.status?.tunnel ? `${props.status.tunnel.mode}/${props.status.tunnel.status}` : "未连接"}</span></div>
-            <div class="flex justify-between"><span>轮询</span><span class="font-mono text-indigo-200">{props.polling ? `cursor ${props.cursor}` : "paused"}</span></div>
+          <div class="border-2 border-[var(--line)] bg-[var(--paper)] px-3 py-2.5 text-[var(--ink)] shadow-[5px_6px_0_var(--shadow)]">
+            <div class="editorial-mono text-[9px] font-black text-[var(--accent-2)]">CURSOR</div>
+            <div class="mt-1 truncate font-mono text-sm font-black">{props.polling ? props.cursor : "paused"}</div>
+          </div>
+          <div class="border-2 border-[var(--line)] bg-[var(--paper)] px-3 py-2.5 text-[var(--ink)] shadow-[5px_6px_0_var(--shadow)]">
+            <div class="editorial-mono text-[9px] font-black text-[var(--accent-2)]">ROOTS</div>
+            <div class="mt-1 text-sm font-black">{roots().length || "—"}</div>
           </div>
         </div>
-      </div>
 
-      <div class="mt-6 px-5 text-[10px] font-bold tracking-[0.14em] text-slate-500">SESSIONS</div>
-      <div class="mt-2 space-y-2 px-4">
-        <div class="rounded-xl border border-indigo-300/20 bg-[#182233] px-3 py-2.5 shadow-sm">
-          <div class="text-xs font-medium text-slate-100">当前 Agent 会话</div>
-          <div class="mt-0.5 text-[10px] text-slate-500">polling-v1 · active</div>
+        <div class="mt-8 hidden max-w-[520px] space-y-3 xl:block">
+          <div class="flex rotate-[-1.5deg] items-center justify-between border-2 border-[var(--line)] bg-[var(--paper)] px-5 py-3 text-[var(--ink)] shadow-[7px_8px_0_var(--shadow)]">
+            <span class="editorial-display text-3xl font-extrabold">One footprint.</span>
+            <span class="halftone-pink block h-12 w-28 border border-[var(--line)]" />
+          </div>
+          <div class="ml-10 flex rotate-[1deg] items-center justify-between border-2 border-[var(--line)] bg-[var(--paper)] px-5 py-3 text-[var(--ink)] shadow-[7px_8px_0_var(--shadow)]">
+            <span class="editorial-display text-3xl font-extrabold">Then a crowd.</span>
+            <span class="halftone-cyan block h-12 w-28 border border-[var(--line)]" />
+          </div>
         </div>
-        <div class="rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2.5 text-xs text-slate-400">Worktree 检查</div>
-      </div>
 
-      <div class="mt-6 px-5 text-[10px] font-bold tracking-[0.14em] text-slate-500">WORKSPACE</div>
-      <div class="mt-2 flex-1 space-y-2 overflow-y-auto px-4 pb-4">
-        <Show when={roots().length > 0} fallback={<div class="rounded-xl border border-dashed border-white/10 p-3 text-[11px] text-slate-500">等待 Bridge 授权目录…</div>}>
-          <For each={roots()}>
-            {(root) => (
-              <div class="rounded-xl border border-white/5 bg-[#101722] p-3">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="truncate text-xs font-medium text-slate-200">{root.alias}</span>
-                  <span class={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${root.read_only ? "bg-indigo-400/10 text-indigo-200" : "bg-emerald-400/10 text-emerald-200"}`}>{root.read_only ? "只读" : "可写"}</span>
-                </div>
-                <div class="mt-1 truncate font-mono text-[10px] text-slate-500">{root.path}</div>
-              </div>
-            )}
-          </For>
-        </Show>
-      </div>
-
-      <Separator class="bg-white/5" />
-      <div class="flex items-center gap-2.5 p-4">
-        <div class="grid size-7 place-items-center rounded-full bg-slate-700 text-[10px] font-bold text-white">棕</div>
-        <div>
-          <div class="text-[11px] font-medium text-slate-200">brown</div>
-          <div class="text-[10px] text-slate-500">local operator</div>
+        <div class="mt-auto pt-7">
+          <div class="editorial-mono mb-2 text-[10px] font-black text-[var(--hero-muted)]">WORKSPACE WAKE</div>
+          <Show when={roots().length > 0} fallback={
+            <div class="w-fit rotate-[-1deg] border-2 border-[var(--line)] bg-[var(--paper)] px-4 py-3 text-xs font-bold text-[var(--ink)] shadow-[6px_7px_0_var(--shadow)]">
+              等待 Bridge 授权目录…
+            </div>
+          }>
+            <div class="flex max-w-[560px] flex-wrap gap-2">
+              <For each={roots().slice(0, 3)}>
+                {(root, index) => (
+                  <div class={`border-2 border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-[var(--ink)] shadow-[5px_6px_0_var(--shadow)] ${index() % 2 ? "rotate-[1deg]" : "rotate-[-1deg]"}`}>
+                    <div class="max-w-44 truncate text-xs font-black">{root.alias}</div>
+                    <div class="mt-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">{root.read_only ? "read only" : "writable"}</div>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
         </div>
       </div>
     </aside>

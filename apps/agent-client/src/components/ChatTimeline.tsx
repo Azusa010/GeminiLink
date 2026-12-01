@@ -1,11 +1,6 @@
 import { createEffect, For, Show } from "solid-js"
 import type { ChatItem } from "@ui/lib/types"
 import { OperationCard } from "./OperationCard"
-import { Badge } from "@ui/components/ui/badge"
-
-function initial(role: string) {
-  return role === "user" ? "U" : "AI"
-}
 
 function formatTime(value: string) {
   const date = new Date(value)
@@ -25,7 +20,7 @@ export function ChatTimeline(props: { items: ChatItem[]; notice: string; gapNoti
   return (
     <div
       ref={scroller}
-      class="flex-1 overflow-y-auto px-5 py-6"
+      class="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7"
       onScroll={() => {
         if (!scroller) return
         stickToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 96
@@ -33,11 +28,12 @@ export function ChatTimeline(props: { items: ChatItem[]; notice: string; gapNoti
     >
       <div class="mx-auto flex max-w-3xl flex-col gap-5">
         <Show when={props.gapNotice}>
-          <div class="flex items-start gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/10 px-4 py-3 text-xs leading-5 text-amber-100">
+          <div class="flex items-start gap-3 border-2 border-[var(--line)] bg-[var(--paper-soft)] px-4 py-3 text-xs font-semibold leading-5 text-[var(--ink)] shadow-[5px_6px_0_var(--shadow)]">
+            <div class="halftone-pink mt-0.5 h-8 w-8 shrink-0 border border-[var(--line)]" />
             <div class="min-w-0 flex-1">{props.gapNotice}</div>
             <button
               type="button"
-              class="shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold text-amber-200/80 transition hover:bg-amber-300/10 hover:text-amber-50"
+              class="editorial-button shrink-0 px-2 py-1 text-[10px] font-black"
               onClick={() => props.onDismissGap?.()}
             >
               关闭
@@ -45,7 +41,7 @@ export function ChatTimeline(props: { items: ChatItem[]; notice: string; gapNoti
           </div>
         </Show>
         <Show when={props.notice}>
-          <div class="rounded-2xl border border-yellow-400/20 bg-yellow-400/10 px-4 py-3 text-xs leading-5 text-yellow-100">
+          <div class="border-2 border-dashed border-[var(--line)] bg-[var(--paper-soft)] px-4 py-3 text-xs font-semibold leading-5 text-[var(--ink)]">
             {props.notice}
           </div>
         </Show>
@@ -57,23 +53,25 @@ export function ChatTimeline(props: { items: ChatItem[]; notice: string; gapNoti
             >
               <div class={`flex gap-3 ${item.role === "user" ? "justify-end" : ""}`}>
                 <Show when={item.role !== "user"}>
-                  <div class="grid size-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-400 to-emerald-400 text-[10px] font-black text-slate-950">GL</div>
+                  <div class="brand-gradient grid size-9 shrink-0 place-items-center rounded-full border-2 border-[var(--line)] shadow-[3px_4px_0_var(--shadow)]">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="white" aria-hidden="true"><path d="M12 2c.7 5.2 2.1 6.5 10 7-7.9.5-9.3 1.8-10 7-.7-5.2-2.1-6.5-10-7 7.9-.5 9.3-1.8 10-7Z" /></svg>
+                  </div>
                 </Show>
-                <div class={item.role === "user" ? "max-w-[78%]" : "max-w-[84%]"}>
-                  <div class={["mb-1.5 flex items-center gap-2 text-[10px] text-slate-500", { "justify-end": item.role === "user" }]}>
-                    <span class="font-semibold text-slate-400">{item.role === "user" ? "You" : "Gemini Agent"}</span>
+                <div class={item.role === "user" ? "max-w-[80%]" : "max-w-[86%]"}>
+                  <div class={`mb-1.5 flex items-center gap-2 text-[10px] font-bold text-[var(--muted)] ${item.role === "user" ? "justify-end" : ""}`}>
+                    <span class="uppercase tracking-[0.1em]">{item.role === "user" ? "You" : "Gemini Agent"}</span>
                     <span>{formatTime(item.created_at)}</span>
                     <Show when={item.status && item.status !== "ok"}>
-                      <Badge variant="outline" class="h-4 px-1.5 text-[9px]">{item.status}</Badge>
+                      <span class="border border-[var(--line)] bg-[var(--paper)] px-1.5 py-0.5 text-[9px] font-black uppercase text-[var(--ink)]">{item.status}</span>
                     </Show>
                   </div>
-                  <div class={`whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm leading-6 shadow-lg shadow-black/10 ${item.role === "user" ? "bg-[#242339] text-slate-100" : "border border-white/5 bg-[#101824] text-slate-200"}`}>
+                  <div class={`whitespace-pre-wrap break-words rounded-[24px] px-4 py-3 text-sm leading-6 ${item.role === "user"
+                    ? "border-2 border-[var(--line)] bg-[var(--user-bg)] text-[var(--user-text)] shadow-[5px_6px_0_var(--shadow)]"
+                    : "border border-[var(--soft-line)] bg-[var(--assistant-bg)] text-[var(--ink)]"
+                    }`}>
                     {item.content}
                   </div>
                 </div>
-                <Show when={item.role === "user"}>
-                  <div class="grid size-8 shrink-0 place-items-center rounded-xl bg-slate-700 text-[10px] font-bold text-white">{initial(item.role)}</div>
-                </Show>
               </div>
             </Show>
           )}
