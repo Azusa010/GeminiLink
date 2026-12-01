@@ -93,7 +93,7 @@ function App() {
   let previewSeeded = false
   let pollingInFlight = false
   let configurationError = ""
-  let streamGapNotice = ""
+  const [streamGapNotice, setStreamGapNotice] = createSignal("")
   const seenEvents = createRecentEventCache()
 
   function patchItem(id: string, patch: Partial<ChatItem>) {
@@ -174,7 +174,7 @@ function App() {
         )
         if (data.reset && !streamReset) {
           streamReset = true
-          streamGapNotice = "事件流发生断档：部分离线期间的事件已被服务端淘汰，当前显示的是可恢复的最近事件。"
+          setStreamGapNotice("事件流发生断档：部分离线期间的事件已被服务端淘汰，当前显示的是可恢复的最近事件。")
           setItems([])
           seenEvents.clear()
         }
@@ -187,10 +187,7 @@ function App() {
         hasMore = data.has_more === true
         pages += 1
       } while (hasMore && pages < 10 && !paused())
-      return {
-        kind: "live",
-        message: streamGapNotice || undefined,
-      }
+      return { kind: "live" }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       return { kind: isMissingEndpoint(error) ? "preview" : "error", message }
@@ -250,7 +247,7 @@ function App() {
     if (normalized.baseUrl !== config().baseUrl) {
       setCursor("0")
       seenEvents.clear()
-      streamGapNotice = ""
+      setStreamGapNotice("")
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
     setConfig(normalized)
@@ -344,7 +341,7 @@ function App() {
               <SettingsDialog config={config()} onSave={saveConfig} onReconnect={reconnect} />
             </div>
           </header>
-          <ChatTimeline items={items()} notice={notice()} />
+          <ChatTimeline items={items()} notice={notice()} gapNotice={streamGapNotice()} onDismissGap={() => setStreamGapNotice("")} />
           <Composer disabled={mode() === "offline" || mode() === "checking"} onSend={sendMessage} />
         </main>
         <Inspector status={status()} mode={mode()} />
