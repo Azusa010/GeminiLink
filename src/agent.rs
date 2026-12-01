@@ -421,9 +421,10 @@ fn snapshot_marker_next(path: &Path) -> u64 {
 /// 1. A present official file is left untouched here. It is used only after a
 ///    successful read; leftovers are removed then. If that read fails, `.bak`
 ///    and temp files stay in place and startup fails.
-/// 2. If the official path is missing, restore `<filename>.bak`. That file is
-///    the last snapshot that was installed. A temp file beside it was not
-///    installed, and the caller was not told the new cursor was saved.
+/// 2. If the official path is missing, restore a complete `<filename>.bak`.
+///    That file is the last snapshot that was installed. A temp file beside it
+///    was not installed, and the caller was not told the new cursor was saved.
+///    An incomplete backup is left in place and is not treated as history.
 /// 3. Otherwise restore the complete temp snapshot with the highest cursor.
 ///    A truncated temp file is not history.
 fn recover_interrupted_replace(path: &Path) -> Result<(), String> {
@@ -432,7 +433,9 @@ fn recover_interrupted_replace(path: &Path) -> Result<(), String> {
     }
 
     let backup = backup_path(path);
-    if backup.exists() {
+    // A truncated backup must not hide a complete temp snapshot or be parsed
+    // into events that were never a durable log.
+    if snapshot_is_complete(&backup) {
         return fs::rename(&backup, path).map_err(|err| {
             format!(
                 "Failed to recover agent event log '{}' from '{}': {err}",
@@ -1731,6 +1734,43 @@ mod tests {
         assert!(!finished.exists());
         assert_eq!(store.events_after(0, 10).await.latest_cursor, 5);
         drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn incomplete_backup_does_not_replace_a_complete_temp_log() {
+        let dir = std::env::temp_dir().join(format!(
+            "geminilink-incomplete-bak-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("events.jsonl");
+        let bak = dir.join("events.jsonl.bak");
+        let tmp = dir.join(".events.jsonl.geminilink.tmp.complete");
+        std::fs::write(&bak, "truncated-backup").unwrap();
+        write_snapshot(&tmp, 4, &[event_with_seq("kept", "from-tmp", 3)]);
+
+        let store = AgentStore::open(&path).unwrap();
+        let page = store.events_after(0, 10).await;
+        assert_eq!(page.events.len(), 1);
+        assert_eq!(page.events[0].id, "kept");
+        assert_eq!(page.events[0].seq, 3);
+        let next = store.append(test_event("next", "after")).await.unwrap();
+        assert_eq!(next.event.seq, 4);
+        drop(store);
+
+        std::fs::remove_file(&path).unwrap();
+        let _ = std::fs::remove_file(&bak);
+        let _ = std::fs::remove_file(&tmp);
+        std::fs::write(&bak, "not a log\n").unwrap();
+        let empty = AgentStore::open(&path).unwrap();
+        assert!(bak.exists());
+        let created = empty.append(test_event("fresh", "start")).await.unwrap();
+        assert_eq!(created.event.seq, 1);
+        let page = empty.events_after(0, 10).await;
+        assert_eq!(page.events.len(), 1);
+        assert_eq!(page.events[0].id, "fresh");
+        drop(empty);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
