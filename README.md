@@ -14,6 +14,7 @@
   - **Git Worktree 一键隔离**：附带 `scripts/setup-worktree.ps1`，让 Antigravity 在主目录开发、Gemini Task 在独立 worktree 分支并行推进。
 - **纵深安全防护**：
   - 常量时间 Bearer Token 校验与按 Token 隔离的授权目录（`roots`）。
+  - Agent 事件总线按 Token 划分 `agent:read` / `agent:write`，与目录授权和命令执行授权彼此独立。
   - 规范化路径守卫（`path_guard.rs`），拦截 `..` 路径穿越、符号链接逃逸与敏感文件（`.env`、`*.key`、`*.pem`、`.git/config` 等）。
   - 命令执行默认关闭；开启后支持前缀白名单（默认拒绝 `&&` / `;` / `|` 拼接），也支持在信任本机环境时显式配置 `"exec_allowlist": ["*"]` 放行全自动命令执行，并自动清理敏感环境变量。
   - 全链路 JSONL 审计日志（`geminilink-audit.jsonl`）。
@@ -77,9 +78,9 @@ winget install --id Cloudflare.cloudflared
 | `POST /exec` | 提交白名单命令（默认关闭） |
 | `GET /exec/:job_id` | 查询异步命令输出与状态 |
 | `POST /exec/:job_id/cancel` | 终止正在运行的命令 |
-| `POST /api/agent/messages` | Agent 客户端提交 `role=user` 消息 |
-| `GET /api/agent/events` | 按 cursor 轮询共享 Agent 事件流 |
-| `POST /api/agent/events` | Agent 追加 assistant 消息或 operation 事件 |
+| `POST /api/agent/messages` | Agent 客户端提交 `role=user` 消息（需要 `agent:write`） |
+| `GET /api/agent/events` | 按 cursor 轮询共享 Agent 事件流（`agent:read` 即可） |
+| `POST /api/agent/events` | Agent 追加 assistant 消息或 operation 事件（需要 `agent:write`） |
 
 ## Agent Bridge（polling-v1）
 
@@ -88,7 +89,7 @@ winget install --id Cloudflare.cloudflared
 - 事件流是内存中的共享总线，默认保留最近 1000 条；服务重启后清空。
 - cursor 是单调递增整数；响应包含 `has_more`、`reset`、`oldest_cursor` 和 `latest_cursor`；`after=latest` 可用于新 Agent 跳过历史、避免重启后重放旧指令。
 - 事件和批量响应都有大小上限，operation 的 `output/detail/summary` 会自动截断，避免单批响应超过桌面客户端代理限制。
-- 当前任何有效 Bearer token 都可以读写 Agent 事件总线；不要把 token 发给不可信客户端。若未来需要对外发放只读 token，应先拆分 agent-write 权限。
+- Token 用可选字段 `scopes` 控制事件总线：`agent:read` 只能 `GET /api/agent/events` 观察时间线；`agent:write` 才能 `POST /api/agent/messages` 与 `POST /api/agent/events`（写入同时包含读取）。未声明 `scopes` 的现有 token 仍为读写。只读 token 可以发给观察端；带 `agent:write` 的 token 仍只应发给可信客户端。
 - GeminiLink 本身不内置 LLM；它提供可靠队列/事件总线，真正的推理与操作由使用 `gemini-skill` 的 Gemini Task 完成。
 
 ## License

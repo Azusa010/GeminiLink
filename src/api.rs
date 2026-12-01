@@ -88,6 +88,7 @@ async fn local_ui_status(
                 "id": t.id,
                 "name": t.name,
                 "secret": t.secret,
+                "scopes": t.scopes,
                 "allow_exec": t.allow_exec,
                 "roots": t.roots.iter().map(|r| json!({
                     "alias": r.alias,

@@ -14,6 +14,7 @@ High-performance local file & allowlisted command bridge for **Gemini Task Mode*
   - **One-Click Git Worktree Isolation**: Includes `scripts/setup-worktree.ps1` so Antigravity works on your main checkout while Gemini Task works on an isolated sibling `git worktree` branch.
 - **Defense-in-Depth Security**:
   - Constant-time Bearer token authentication with per-token scoped roots (`read_only` supported).
+  - Per-token agent event-bus scopes (`agent:read` / `agent:write`), independent of directory roots and command-execution authorization.
   - Canonicalized `PathGuard` blocking `..` traversal, symlink escapes, and sensitive files (`.env`, `*.key`, `*.pem`, `.git/config`, SSH keys).
   - Command execution is **disabled by default**; when enabled, enforces a prefix allowlist (blocking shell chaining operators `&&`, `;`, `|`), or supports explicit `"exec_allowlist": ["*"]` opt-in for full-auto execution, while stripping secret environment variables and enforcing timeouts.
   - Full JSONL audit trail (`geminilink-audit.jsonl`).
@@ -64,7 +65,7 @@ Your browser will open `http://127.0.0.1:18790/_ui`. Copy the connection block f
 
 The Tauri desktop client in `apps/agent-client` uses polling-v1: user messages are submitted to `POST /api/agent/messages`, while clients and agents share the cursor-based event stream at `GET /api/agent/events?after=<cursor>&limit=100`. Gemini Task can poll that stream through the CLI in `gemini-skill` and append assistant replies or operation progress with `POST /api/agent/events`.
 
-The event stream is an in-memory bounded bus (newest 1000 events; cleared on restart). Agents can use `after=latest` to skip retained history when a task starts, avoiding replay of old instructions. Any valid Bearer token can currently write to the agent event bus, so tokens must only be given to trusted clients until a separate agent-write permission exists. GeminiLink does not embed an LLM: it provides the authenticated queue/event bridge, while a Gemini Task using the skill performs the actual reasoning and workspace operations.
+The event stream is an in-memory bounded bus (newest 1000 events; cleared on restart). Agents can use `after=latest` to skip retained history when a task starts, avoiding replay of old instructions. Optional token `scopes` split bus access: `agent:read` may poll `GET /api/agent/events`, and `agent:write` is required for `POST /api/agent/messages` and `POST /api/agent/events` (write also includes read). Tokens that omit `scopes` stay read-write. Read-only tokens can be shared with observers; tokens that can write the bus should still be given only to trusted clients. GeminiLink does not embed an LLM: it provides the authenticated queue/event bridge, while a Gemini Task using the skill performs the actual reasoning and workspace operations.
 
 ## License
 

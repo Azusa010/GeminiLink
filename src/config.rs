@@ -50,6 +50,13 @@ pub struct TokenConfig {
     pub id: String,
     pub name: String,
     pub secret: String,
+    /// Agent event-bus scopes (`agent:read`, `agent:write`).
+    ///
+    /// Empty means the token keeps legacy read-write access. When any scope is
+    /// present, bus access is limited to those scopes; `agent:write` includes
+    /// read. Directory `roots` and `allow_exec` stay independent of these scopes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scopes: Vec<String>,
     pub roots: Vec<RootConfig>,
     #[serde(default)]
     pub allow_exec: bool,
@@ -128,6 +135,7 @@ impl AppConfig {
             if t.roots.is_empty() {
                 return Err(format!("Token '{}' must authorize at least one root", t.id));
             }
+            crate::auth::validate_token_scopes(t)?;
         }
         Ok(cfg)
     }
@@ -149,6 +157,10 @@ impl AppConfig {
                 id: "gemini-default".to_string(),
                 name: "Gemini Task".to_string(),
                 secret,
+                scopes: vec![
+                    crate::auth::SCOPE_AGENT_READ.to_string(),
+                    crate::auth::SCOPE_AGENT_WRITE.to_string(),
+                ],
                 roots: vec![RootConfig {
                     alias: "workspace".to_string(),
                     path: root_path,
@@ -168,5 +180,94 @@ impl AppConfig {
             }],
             blocked_patterns: default_blocked_patterns(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_temp_config(body: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "geminilink-config-test-{}.json",
+            uuid::Uuid::new_v4().simple()
+        ));
+        fs::write(&path, body).unwrap();
+        path
+    }
+
+    #[test]
+    fn omitted_scopes_load_as_read_write() {
+        let path = write_temp_config(
+            r#"{
+                "tokens": [{
+                    "id": "legacy",
+                    "name": "Legacy",
+                    "secret": "0123456789abcdef",
+                    "roots": [{"alias": "workspace", "path": "."}]
+                }]
+            }"#,
+        );
+        let cfg = AppConfig::load(&path).unwrap();
+        let _ = fs::remove_file(&path);
+        assert!(cfg.tokens[0].scopes.is_empty());
+        assert!(crate::auth::allows_agent_read(&cfg.tokens[0]));
+        assert!(crate::auth::allows_agent_write(&cfg.tokens[0]));
+    }
+
+    #[test]
+    fn read_only_scope_loads_and_unknown_scope_is_rejected() {
+        let path = write_temp_config(
+            r#"{
+                "tokens": [{
+                    "id": "observer",
+                    "name": "Observer",
+                    "secret": "0123456789abcdef",
+                    "scopes": ["agent:read"],
+                    "roots": [{"alias": "workspace", "path": ".", "read_only": true}]
+                }]
+            }"#,
+        );
+        let cfg = AppConfig::load(&path).unwrap();
+        let _ = fs::remove_file(&path);
+        assert!(crate::auth::allows_agent_read(&cfg.tokens[0]));
+        assert!(!crate::auth::allows_agent_write(&cfg.tokens[0]));
+
+        let path = write_temp_config(
+            r#"{
+                "tokens": [{
+                    "id": "typo",
+                    "name": "Typo",
+                    "secret": "0123456789abcdef",
+                    "scopes": ["agent:reads"],
+                    "roots": [{"alias": "workspace", "path": "."}]
+                }]
+            }"#,
+        );
+        let err = AppConfig::load(&path).unwrap_err();
+        let _ = fs::remove_file(&path);
+        assert!(err.contains("unknown scope"));
+        assert!(err.contains("agent:reads"));
+    }
+
+    #[test]
+    fn example_config_shows_agent_scopes() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("geminilink.example.json");
+        let cfg = AppConfig::load(&path).expect("example config should load");
+        let main = cfg
+            .tokens
+            .iter()
+            .find(|token| token.id == "gemini-main")
+            .unwrap();
+        let observer = cfg
+            .tokens
+            .iter()
+            .find(|token| token.id == "timeline-observer")
+            .unwrap();
+        assert!(crate::auth::allows_agent_read(main) && crate::auth::allows_agent_write(main));
+        assert!(crate::auth::allows_agent_read(observer));
+        assert!(!crate::auth::allows_agent_write(observer));
+        assert!(observer.roots.iter().all(|root| root.read_only));
+        assert!(!observer.allow_exec);
     }
 }

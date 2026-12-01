@@ -1,5 +1,7 @@
 use crate::api::AppState;
-use crate::auth::authenticate;
+use crate::auth::{
+    allows_agent_read, allows_agent_write, authenticate, AGENT_READ_REQUIRED, AGENT_WRITE_REQUIRED,
+};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -430,6 +432,9 @@ pub async fn post_agent_message(
     let Some(token) = authenticate(&headers, &state.config.tokens) else {
         return err_json(StatusCode::UNAUTHORIZED, "Invalid or missing Bearer token");
     };
+    if !allows_agent_write(token) {
+        return err_json(StatusCode::FORBIDDEN, AGENT_WRITE_REQUIRED);
+    }
     let event = match message_event(req) {
         Ok(event) => event,
         Err(message) => return err_json(StatusCode::BAD_REQUEST, message),
@@ -460,6 +465,9 @@ pub async fn post_agent_event(
     let Some(token) = authenticate(&headers, &state.config.tokens) else {
         return err_json(StatusCode::UNAUTHORIZED, "Invalid or missing Bearer token");
     };
+    if !allows_agent_write(token) {
+        return err_json(StatusCode::FORBIDDEN, AGENT_WRITE_REQUIRED);
+    }
     let event = match agent_event(req) {
         Ok(event) => event,
         Err(message) => return err_json(StatusCode::BAD_REQUEST, message),
@@ -490,6 +498,9 @@ pub async fn get_agent_events(
     let Some(token) = authenticate(&headers, &state.config.tokens) else {
         return err_json(StatusCode::UNAUTHORIZED, "Invalid or missing Bearer token");
     };
+    if !allows_agent_read(token) {
+        return err_json(StatusCode::FORBIDDEN, AGENT_READ_REQUIRED);
+    }
     let raw_after = query.after.as_deref().unwrap_or("0");
     let after = if raw_after == "latest" {
         u64::MAX
@@ -536,6 +547,7 @@ pub async fn get_agent_events(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::{RootConfig, TokenConfig};
 
     fn test_event(id: &str, content: &str) -> AgentEvent {
         AgentEvent {
@@ -717,6 +729,7 @@ mod tests {
                     id: "test-token".into(),
                     name: "Test Token".into(),
                     secret: secret.into(),
+                    scopes: vec![],
                     roots: vec![RootConfig {
                         alias: "workspace".into(),
                         path: std::env::temp_dir(),
@@ -823,5 +836,198 @@ mod tests {
         let payload: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(payload["cursor"], 2);
         assert!(payload["events"].as_array().unwrap().is_empty());
+    }
+
+    fn scoped_token(id: &str, secret: &str, scopes: &[&str]) -> TokenConfig {
+        TokenConfig {
+            id: id.into(),
+            name: id.into(),
+            secret: secret.into(),
+            scopes: scopes.iter().map(|scope| (*scope).to_string()).collect(),
+            roots: vec![RootConfig {
+                alias: "workspace".into(),
+                path: std::env::temp_dir(),
+                read_only: true,
+            }],
+            allow_exec: false,
+            exec_timeout_secs: 1,
+            exec_allowlist: vec![],
+        }
+    }
+
+    fn test_app(tokens: Vec<TokenConfig>) -> axum::Router {
+        use crate::api::build_router;
+        use crate::audit::AuditLogger;
+        use crate::config::AppConfig;
+        use crate::exec::ExecManager;
+        use crate::tunnel::TunnelState;
+
+        let audit_path = std::env::temp_dir().join(format!(
+            "geminilink-agent-scope-test-{}.jsonl",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let state = Arc::new(AppState {
+            config: AppConfig {
+                device_name: "test-device".into(),
+                bind_addr: "127.0.0.1:0".into(),
+                audit_log_path: audit_path.clone(),
+                max_read_bytes: 1024,
+                max_write_bytes: 1024,
+                tunnel: Default::default(),
+                tokens,
+                blocked_patterns: vec![],
+            },
+            audit: AuditLogger::new(audit_path),
+            exec: ExecManager::new(),
+            agent: AgentStore::new(),
+            tunnel: Arc::new(RwLock::new(TunnelState {
+                mode: "none".into(),
+                public_url: None,
+                status: "disabled".into(),
+            })),
+        });
+        build_router(state)
+    }
+
+    async fn send(
+        app: axum::Router,
+        method: &str,
+        uri: &str,
+        secret: &str,
+        body: Option<&str>,
+    ) -> (StatusCode, Value) {
+        use axum::body::{to_bytes, Body};
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("authorization", format!("Bearer {}", secret));
+        if body.is_some() {
+            builder = builder.header("content-type", "application/json");
+        }
+        let response = app
+            .oneshot(
+                builder
+                    .body(Body::from(body.unwrap_or("").to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let payload = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        (status, payload)
+    }
+
+    #[tokio::test]
+    async fn read_only_token_cannot_write_agent_events() {
+        use crate::auth::{SCOPE_AGENT_READ, SCOPE_AGENT_WRITE};
+
+        let read_secret = "read-only-agent-token-secret";
+        let legacy_secret = "legacy-read-write-token-secret";
+        let writer_secret = "explicit-writer-token-secret";
+        let app = test_app(vec![
+            scoped_token("observer", read_secret, &[SCOPE_AGENT_READ]),
+            scoped_token("legacy", legacy_secret, &[]),
+            scoped_token(
+                "writer",
+                writer_secret,
+                &[SCOPE_AGENT_READ, SCOPE_AGENT_WRITE],
+            ),
+        ]);
+
+        let (status, payload) = send(
+            app.clone(),
+            "POST",
+            "/api/agent/messages",
+            read_secret,
+            Some(r#"{"id":"user-ro","role":"user","content":"should be rejected"}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(payload["error"].as_str().unwrap().contains("agent:write"));
+
+        let (status, payload) = send(
+            app.clone(),
+            "POST",
+            "/api/agent/events",
+            read_secret,
+            Some(
+                r#"{"id":"op-ro","type":"operation","role":"assistant","content":"injected","operation":{"action":"exec","target":"cargo test","status":"running"}}"#,
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(payload["error"].as_str().unwrap().contains("agent:write"));
+
+        let (status, payload) = send(
+            app.clone(),
+            "GET",
+            "/api/agent/events?after=0",
+            read_secret,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(payload["events"].as_array().unwrap().is_empty());
+
+        let (status, _) = send(
+            app.clone(),
+            "POST",
+            "/api/agent/messages",
+            legacy_secret,
+            Some(r#"{"id":"user-legacy","role":"user","content":"from legacy token"}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+
+        let (status, payload) = send(
+            app.clone(),
+            "GET",
+            "/api/agent/events?after=0",
+            read_secret,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(payload["events"].as_array().unwrap().len(), 1);
+        assert_eq!(payload["events"][0]["id"], "user-legacy");
+
+        let (status, _) = send(
+            app.clone(),
+            "POST",
+            "/api/agent/events",
+            writer_secret,
+            Some(r#"{"id":"assistant-writer","type":"message","role":"assistant","content":"from writer"}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+
+        let (status, payload) = send(
+            app.clone(),
+            "GET",
+            "/api/agent/events?after=0",
+            read_secret,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let events = payload["events"].as_array().unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[1]["id"], "assistant-writer");
+
+        let (status, payload) = send(app, "GET", "/_ui/status", read_secret, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(payload["tokens"][0]["scopes"][0], "agent:read");
+        assert!(payload["tokens"][1]["scopes"]
+            .as_array()
+            .unwrap()
+            .is_empty());
     }
 }
