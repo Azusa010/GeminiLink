@@ -215,6 +215,12 @@ static FAIL_RESTORE_PATHS: std::sync::LazyLock<std::sync::Mutex<HashSet<PathBuf>
     std::sync::LazyLock::new(|| std::sync::Mutex::new(HashSet::new()));
 
 fn load_persisted(path: &Path) -> Result<AgentInner, String> {
+    if path.is_dir() {
+        return Err(format!(
+            "Failed to read agent event log '{}': path is a directory",
+            path.display()
+        ));
+    }
     recover_interrupted_replace(path)?;
     let file = match File::open(path) {
         Ok(file) => file,
@@ -397,17 +403,50 @@ fn snapshot_is_complete(path: &Path) -> bool {
     saw_marker
 }
 
+fn snapshot_marker_next(path: &Path) -> u64 {
+    let Ok(text) = fs::read_to_string(path) else {
+        return 0;
+    };
+    for line in text.lines() {
+        if let Ok(marker) = serde_json::from_str::<CursorMarker>(line.trim()) {
+            if marker.record == "cursor" && marker.next_seq > 0 {
+                return marker.next_seq;
+            }
+        }
+    }
+    0
+}
+
 /// Fill in a missing official log. Precedence:
 /// 1. A present official file is left untouched here. It is used only after a
 ///    successful read; leftovers are removed then. If that read fails, `.bak`
 ///    and temp files stay in place and startup fails.
-/// 2. If the official path is missing, restore `<filename>.bak` (the last
-///    snapshot that had been installed).
-/// 3. Otherwise restore the newest complete temp snapshot. A truncated temp
-///    file is not treated as history.
+/// 2. If the official path is missing, restore the complete temp snapshot with
+///    the highest cursor. That file was fsynced before the previous log was
+///    moved aside, so it is the newer copy.
+/// 3. Otherwise restore `<filename>.bak`. A truncated temp file is not history.
 fn recover_interrupted_replace(path: &Path) -> Result<(), String> {
     if path.exists() {
         return Ok(());
+    }
+
+    let mut complete_tmps: Vec<PathBuf> = list_tmp_files(path)
+        .into_iter()
+        .filter(|tmp| snapshot_is_complete(tmp))
+        .collect();
+    complete_tmps.sort_by(|left, right| {
+        snapshot_marker_next(left)
+            .cmp(&snapshot_marker_next(right))
+            .then_with(|| file_mtime(left).cmp(&file_mtime(right)))
+    });
+    if let Some(tmp) = complete_tmps.pop() {
+        return fs::rename(&tmp, path).map_err(|err| {
+            format!(
+                "Failed to recover agent event log '{}' from '{}': {err}",
+                path.display(),
+                tmp.display()
+            )
+        });
     }
 
     let backup = backup_path(path);
@@ -419,21 +458,6 @@ fn recover_interrupted_replace(path: &Path) -> Result<(), String> {
                 backup.display()
             )
         });
-    }
-
-    let mut complete_tmps: Vec<PathBuf> = list_tmp_files(path)
-        .into_iter()
-        .filter(|tmp| snapshot_is_complete(tmp))
-        .collect();
-    complete_tmps.sort_by(|left, right| file_mtime(left).cmp(&file_mtime(right)));
-    if let Some(tmp) = complete_tmps.pop() {
-        fs::rename(&tmp, path).map_err(|err| {
-            format!(
-                "Failed to recover agent event log '{}' from '{}': {err}",
-                path.display(),
-                tmp.display()
-            )
-        })?;
     }
     Ok(())
 }
@@ -505,8 +529,13 @@ fn ensure_parent(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Rewrite the retained window atomically. The first line is the next cursor
-/// (`{"record":"cursor","next_seq":N}`); every following line is one event.
+/// Install a full snapshot of the retained window.
+///
+/// The first line is the next cursor (`{"record":"cursor","next_seq":N}`);
+/// every following line is one event. The temp file is fsynced, then any
+/// existing log is renamed to a sibling `.bak` and the temp file takes its
+/// place. The official file is never deleted first. A failed install moves
+/// `.bak` back when it can.
 fn write_events_atomic(
     path: &Path,
     next_seq: u64,
@@ -567,12 +596,17 @@ fn write_events_atomic(
 fn install_snapshot(tmp: &Path, dest: &Path) -> Result<(), String> {
     let backup = backup_path(dest);
     if !dest.exists() {
-        return rename_install(tmp, dest).map_err(|err| {
+        rename_install(tmp, dest).map_err(|err| {
             format!(
-                "Failed to install agent event log '{}': {err}",
-                dest.display()
+                "Failed to install agent event log '{}': {err}. Temp file kept at '{}'",
+                dest.display(),
+                tmp.display()
             )
-        });
+        })?;
+        // The installed snapshot is the new official log. A sibling backup is
+        // the previous copy and is only useful while the official path is missing.
+        let _ = fs::remove_file(&backup);
+        return Ok(());
     }
 
     if backup.exists() {
@@ -1496,6 +1530,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn persist_failure_keeps_evicted_event_and_cursor() {
+        let path = temp_event_log();
+        let _reset = ResetFailpoints { path: &path };
+        let events: Vec<AgentEvent> = (1..=AGENT_EVENT_CAPACITY)
+            .map(|seq| event_with_seq(&format!("event-{seq}"), "x", seq as u64))
+            .collect();
+        write_snapshot(&path, AGENT_EVENT_CAPACITY as u64 + 1, &events);
+        let store = AgentStore::open(&path).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        super::arm_failpoint(&super::FAIL_INSTALL_PATHS, &path);
+        let err = store
+            .append(test_event("overflow", "nope"))
+            .await
+            .unwrap_err();
+        super::clear_failpoint(&super::FAIL_INSTALL_PATHS, &path);
+        assert!(err.contains("restored the previous log"), "{err}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert!(!backup_of(&path).exists());
+        let page = store.events_after(0, 1).await;
+        assert_eq!(page.oldest_cursor, 1);
+        assert_eq!(page.events[0].id, "event-1");
+        assert_eq!(page.latest_cursor, AGENT_EVENT_CAPACITY as u64);
+        let caught_up = store.events_after(AGENT_EVENT_CAPACITY as u64, 10).await;
+        assert!(caught_up.events.is_empty());
+        let next = store.append(test_event("overflow", "yes")).await.unwrap();
+        assert_eq!(next.event.seq, AGENT_EVENT_CAPACITY as u64 + 1);
+        let page = store.events_after(0, 1).await;
+        assert_eq!(page.oldest_cursor, 2);
+        assert_eq!(page.events[0].id, "event-2");
+        assert!(!backup_of(&path).exists());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
     async fn failed_install_restores_the_previous_log_and_cursor() {
         let path = temp_event_log();
         let _reset = ResetFailpoints { path: &path };
@@ -1553,15 +1621,18 @@ mod tests {
 
         let recovered = AgentStore::open(&path).unwrap();
         let page = recovered.events_after(0, 10).await;
-        assert_eq!(page.events.len(), 1);
+        // The fsynced temp snapshot is newer than .bak, so it becomes the log.
+        assert_eq!(page.events.len(), 2);
         assert_eq!(page.events[0].id, "one");
-        assert_eq!(page.latest_cursor, 1);
+        assert_eq!(page.events[1].id, "two");
+        assert_eq!(page.events[1].content, "durable-tmp");
+        assert_eq!(page.latest_cursor, 2);
         let next = recovered
             .append(test_event("three", "after"))
             .await
             .unwrap();
-        assert_eq!(next.event.seq, 2);
-        assert!(path.exists());
+        assert_eq!(next.event.seq, 3);
+        assert!(path.is_file());
         assert!(!backup_of(&path).exists());
         let _ = std::fs::remove_file(&path);
     }
@@ -1588,9 +1659,12 @@ mod tests {
         let page = store.events_after(0, 10).await;
         assert_eq!(page.events.len(), 1);
         assert_eq!(page.events[0].content, "from-bak");
+        assert_eq!(page.latest_cursor, 1);
+        assert!(path.is_file());
+        assert!(!bak.exists());
+        assert!(!partial.exists());
         drop(store);
         let _ = std::fs::remove_file(&path);
-        let _ = std::fs::remove_file(&partial);
 
         write_snapshot(&bak, 2, &[event_with_seq("one", "from-bak", 1)]);
         write_snapshot(
@@ -1603,13 +1677,19 @@ mod tests {
         );
         let store = AgentStore::open(&path).unwrap();
         let page = store.events_after(0, 10).await;
-        assert_eq!(page.events.len(), 1);
-        assert_eq!(page.events[0].content, "from-bak");
+        assert_eq!(page.events.len(), 2);
+        assert_eq!(page.events[0].content, "from-tmp");
+        assert_eq!(page.events[1].content, "newer");
+        assert_eq!(page.latest_cursor, 4);
+        assert!(path.is_file());
+        assert!(!bak.exists());
+        assert!(!finished.exists());
         let next = store
             .append(test_event("three", "continued"))
             .await
             .unwrap();
-        assert_eq!(next.event.seq, 2);
+        assert_eq!(next.event.seq, 5);
+        assert!(!backup_of(&path).exists());
         drop(store);
         let _ = std::fs::remove_file(&path);
 
@@ -2044,5 +2124,193 @@ mod tests {
             .as_array()
             .unwrap()
             .is_empty());
+    }
+
+    #[tokio::test]
+    async fn http_persist_failure_is_not_accepted() {
+        use crate::api::build_router;
+        use crate::audit::AuditLogger;
+        use crate::config::{AppConfig, RootConfig, TokenConfig};
+        use crate::exec::ExecManager;
+        use crate::tunnel::TunnelState;
+        use axum::body::{to_bytes, Body};
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let secret = "test-secret-with-enough-length";
+        let dir = std::env::temp_dir().join(format!(
+            "geminilink-http-persist-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log_path = dir.join("events.jsonl");
+        let audit_path = dir.join("audit.jsonl");
+        let _reset = ResetFailpoints { path: &log_path };
+        let state = Arc::new(AppState {
+            config: AppConfig {
+                device_name: "test-device".into(),
+                bind_addr: "127.0.0.1:0".into(),
+                audit_log_path: audit_path.clone(),
+                agent_event_log_path: log_path.clone(),
+                max_read_bytes: 1024,
+                max_write_bytes: 1024,
+                tunnel: Default::default(),
+                tokens: vec![TokenConfig {
+                    id: "test-token".into(),
+                    name: "Test Token".into(),
+                    secret: secret.into(),
+                    scopes: vec![],
+                    roots: vec![RootConfig {
+                        alias: "workspace".into(),
+                        path: std::env::temp_dir(),
+                        read_only: false,
+                    }],
+                    allow_exec: false,
+                    exec_timeout_secs: 1,
+                    exec_allowlist: vec![],
+                }],
+                blocked_patterns: vec![],
+            },
+            audit: AuditLogger::new(audit_path.clone()),
+            exec: ExecManager::new(),
+            agent: AgentStore::open(&log_path).unwrap(),
+            tunnel: Arc::new(RwLock::new(TunnelState {
+                mode: "none".into(),
+                public_url: None,
+                status: "disabled".into(),
+            })),
+        });
+        let app = build_router(state);
+
+        let accepted = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/agent/messages")
+                    .header("authorization", format!("Bearer {}", secret))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"id":"user-http-ok","role":"user","content":"kept"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(accepted.status(), StatusCode::ACCEPTED);
+
+        super::arm_failpoint(&super::FAIL_INSTALL_PATHS, &log_path);
+        let failed_message = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/agent/messages")
+                    .header("authorization", format!("Bearer {}", secret))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"id":"user-http-fail","role":"user","content":"not queued"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(failed_message.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = to_bytes(failed_message.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let payload: Value = serde_json::from_slice(&body).unwrap();
+        assert!(payload["error"]
+            .as_str()
+            .unwrap()
+            .contains("Failed to install"));
+
+        let failed_event = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/agent/events")
+                    .header("authorization", format!("Bearer {}", secret))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"id":"assistant-http-fail","type":"message","role":"assistant","content":"not queued"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(failed_event.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        let duplicate = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/agent/messages")
+                    .header("authorization", format!("Bearer {}", secret))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"id":"user-http-ok","role":"user","content":"retry"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(duplicate.status(), StatusCode::ACCEPTED);
+        let body = to_bytes(duplicate.into_body(), usize::MAX).await.unwrap();
+        let payload: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(payload["deduplicated"], true);
+        assert_eq!(payload["cursor"], 1);
+
+        let events_response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/agent/events?after=0&limit=10")
+                    .header("authorization", format!("Bearer {}", secret))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(events_response.status(), StatusCode::OK);
+        let body = to_bytes(events_response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let payload: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(payload["events"].as_array().unwrap().len(), 1);
+        assert_eq!(payload["events"][0]["id"], "user-http-ok");
+        assert_eq!(payload["latest_cursor"], 1);
+
+        let audit = std::fs::read_to_string(&audit_path).unwrap_or_default();
+        assert!(audit.contains("user-http-ok"));
+        assert!(!audit.contains("user-http-fail"));
+        assert!(!audit.contains("assistant-http-fail"));
+        assert!(log_path.is_file());
+        assert!(!backup_of(&log_path).exists());
+
+        super::clear_failpoint(&super::FAIL_INSTALL_PATHS, &log_path);
+        let retried = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/agent/messages")
+                    .header("authorization", format!("Bearer {}", secret))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"id":"user-http-next","role":"user","content":"after"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(retried.status(), StatusCode::ACCEPTED);
+        let body = to_bytes(retried.into_body(), usize::MAX).await.unwrap();
+        let payload: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(payload["cursor"], 2);
+        assert_eq!(payload["deduplicated"], false);
+        assert!(!backup_of(&log_path).exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
