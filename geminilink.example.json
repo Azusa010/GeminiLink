@@ -15,6 +15,7 @@
       "id": "gemini-main",
       "name": "Gemini Task (Antigravity Worktree)",
       "secret": "CHANGE_ME_TO_A_LONG_RANDOM_SECRET",
+      "scopes": ["agent:read", "agent:write"],
       "roots": [
         {
           "alias": "workspace",
@@ -34,6 +35,22 @@
         "npm test",
         "pnpm test"
       ]
+    },
+    {
+      "id": "timeline-observer",
+      "name": "Timeline observer (read-only)",
+      "secret": "CHANGE_ME_TO_ANOTHER_LONG_RANDOM_SECRET",
+      "scopes": ["agent:read"],
+      "roots": [
+        {
+          "alias": "workspace",
+          "path": "C:\\Users\\YourName\\Projects\\my-app-gemini",
+          "read_only": true
+        }
+      ],
+      "allow_exec": false,
+      "exec_timeout_secs": 60,
+      "exec_allowlist": []
     }
   ],
   "blocked_patterns": [

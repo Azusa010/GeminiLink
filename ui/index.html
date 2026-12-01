@@ -108,8 +108,15 @@
 - 设备名: ${data.device_name}`;
         document.getElementById("promptBox").textContent = currentPrompt;
 
+        const agentAccessLabel = (scopes) => {
+          const list = Array.isArray(scopes) ? scopes : [];
+          if (list.length === 0) return "agent 读写（默认）";
+          if (list.includes("agent:write")) return "agent 读写";
+          if (list.includes("agent:read")) return "agent 只读";
+          return "agent 无权限";
+        };
         const rootsHtml = data.tokens.map(t =>
-          `<div><strong>${t.name}</strong> (exec: ${t.allow_exec ? "开启" : "关闭"})<ul>` +
+          `<div><strong>${t.name}</strong> (exec: ${t.allow_exec ? "开启" : "关闭"}, ${agentAccessLabel(t.scopes)})<ul>` +
           t.roots.map(r => `<li class="mono">[${r.alias}] ${r.path} ${r.read_only ? "(只读)" : "(可读写)"}</li>`).join("") +
           `</ul></div>`
         ).join("");
