@@ -1,0 +1,36 @@
+@layer ui-sdk;
+
+@import "tailwindcss";
+@import "./solid-ui.css";
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #080c12;
+}
+
+body {
+  font-family: "Geist Variable", "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+}
+
+::selection {
+  background: rgba(124, 140, 255, 0.28);
+}

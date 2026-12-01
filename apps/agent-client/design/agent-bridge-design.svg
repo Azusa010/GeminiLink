@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" fill="none">
+  <defs>
+    <linearGradient id="logo" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7C8CFF"/><stop offset="1" stop-color="#4FD1A5"/></linearGradient>
+    <linearGradient id="hero" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5764F2" stop-opacity=".24"/><stop offset="1" stop-color="#080C12" stop-opacity="0"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#000" flood-opacity=".38"/></filter>
+    <style>
+      .font{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+      .mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+      .title{font-size:32px;font-weight:750;fill:#F2F6FC}.subtitle{font-size:16px;fill:#8390A4}
+      .h{font-size:15px;font-weight:700;fill:#DCE5F2}.body{font-size:13px;fill:#A9B4C6}.small{font-size:11px;fill:#68758A}.tiny{font-size:10px;fill:#59667B}
+      .panel{fill:#101722;stroke:#263044;stroke-width:1}.panel2{fill:#151E2C;stroke:#2A3549;stroke-width:1}
+      .label{font-size:10px;font-weight:800;letter-spacing:1.6px;fill:#5E6B80}
+    </style>
+  </defs>
+
+  <rect width="1600" height="1000" fill="#070A10"/>
+  <circle cx="340" cy="80" r="390" fill="url(#hero)"/>
+  <circle cx="1330" cy="870" r="420" fill="#123A33" opacity=".28"/>
+
+  <text x="64" y="70" class="font title">GeminiLink Agent Bridge · Desktop Client</text>
+  <text x="64" y="98" class="font subtitle">Tauri 2 + SolidJS 2 + solid-ui（shadcn/ui Solid port）+ Tailwind CSS · polling-v1 operation-first interface</text>
+
+  <rect x="64" y="132" width="1472" height="800" rx="28" fill="#0A0F16" stroke="#2B3548" filter="url(#shadow)"/>
+  <rect x="64" y="132" width="1472" height="54" rx="28" fill="#0D131D"/>
+  <circle cx="96" cy="159" r="6" fill="#FF7B84"/><circle cx="118" cy="159" r="6" fill="#F2C66D"/><circle cx="140" cy="159" r="6" fill="#4FD1A5"/>
+  <text x="800" y="166" text-anchor="middle" class="font small">GeminiLink Agent Bridge</text>
+
+  <!-- Sidebar -->
+  <rect x="64" y="186" width="236" height="746" fill="#0C1119"/>
+  <line x1="300" y1="186" x2="300" y2="932" stroke="#263044"/>
+  <rect x="86" y="214" width="44" height="44" rx="15" fill="url(#logo)"/>
+  <path d="M108 226v20M98 236h20" stroke="#071018" stroke-width="4" stroke-linecap="round"/>
+  <text x="144" y="232" class="font h">Agent Bridge</text>
+  <text x="144" y="251" class="font small">桌面客户端</text>
+  <rect x="84" y="278" width="196" height="112" rx="18" class="panel"/>
+  <text x="102" y="306" class="font body">连接状态</text>
+  <rect x="206" y="290" width="58" height="22" rx="11" fill="#173326" stroke="#2F6C52"/>
+  <circle cx="219" cy="301" r="3" fill="#4FD1A5"/><text x="228" y="305" class="font tiny" fill="#A9EFD4">ONLINE</text>
+  <text x="102" y="335" class="font small">设备</text><text x="245" y="335" text-anchor="end" class="font small" fill="#C4CEDC">本地设备</text>
+  <text x="102" y="357" class="font small">轮询</text><text x="245" y="357" text-anchor="end" class="mono" font-size="10" fill="#9BA8FF">cursor 1042</text>
+  <text x="88" y="430" class="font label">SESSIONS</text>
+  <rect x="84" y="446" width="196" height="58" rx="14" fill="#182233" stroke="#4A5E8A"/>
+  <text x="102" y="470" class="font body" fill="#E4EAF4">当前 Agent 会话</text><text x="102" y="490" class="font tiny">polling-v1 · active</text>
+  <rect x="84" y="516" width="196" height="46" rx="14" fill="#101722" stroke="#263044"/>
+  <text x="102" y="544" class="font body">Worktree 检查</text>
+  <text x="88" y="612" class="font label">WORKSPACE</text>
+  <rect x="84" y="630" width="196" height="82" rx="16" class="panel"/>
+  <text x="102" y="657" class="font body" fill="#E4EAF4">main</text>
+  <rect x="219" y="641" width="42" height="18" rx="9" fill="#173326"/><text x="240" y="654" text-anchor="middle" class="font tiny" fill="#83E6BE">可写</text>
+  <text x="102" y="684" class="mono" font-size="10" fill="#68758A">~/work/geminilink</text>
+  <rect x="84" y="724" width="196" height="64" rx="16" class="panel"/>
+  <text x="102" y="750" class="font body">agent-worktree</text><text x="102" y="772" class="font tiny">read-only · isolated</text>
+
+  <!-- Main chat -->
+  <rect x="300" y="186" width="844" height="746" fill="#0A0F16"/>
+  <rect x="320" y="214" width="804" height="54" rx="18" fill="#0D131D" stroke="#263044"/>
+  <text x="344" y="246" class="font h">Gemini Task Mode Bridge</text>
+  <rect x="720" y="228" width="86" height="24" rx="12" fill="#332B12" stroke="#80651E"/><circle cx="735" cy="240" r="3" fill="#F2C66D"/><text x="744" y="244" class="font tiny" fill="#F7D98A">预览模式</text>
+  <rect x="984" y="226" width="104" height="28" rx="10" fill="#182233" stroke="#344054"/><text x="1036" y="245" text-anchor="middle" class="font small" fill="#CBD5E1">连接设置</text>
+
+  <rect x="466" y="292" width="600" height="38" rx="14" fill="#302A12" stroke="#66521A"/>
+  <text x="486" y="316" class="font body" fill="#EED488">Agent API 尚未实现，当前使用前端预览模式验证交互。</text>
+
+  <rect x="330" y="358" width="34" height="34" rx="12" fill="url(#logo)"/><text x="347" y="380" text-anchor="middle" class="font tiny" fill="#071018" font-weight="800">GL</text>
+  <rect x="382" y="352" width="510" height="78" rx="18" class="panel"/>
+  <text x="404" y="382" class="font body" fill="#DDE5F0">我会先检查 worktree，再列出冲突文件和可安全执行的命令。</text>
+  <text x="404" y="410" class="font tiny">Gemini Agent · 12:04</text>
+
+  <rect x="382" y="454" width="682" height="132" rx="18" fill="#101824" stroke="#2A3549"/>
+  <rect x="382" y="454" width="682" height="46" rx="18" fill="#121B29"/>
+  <rect x="402" y="466" width="30" height="30" rx="9" fill="#242C58"/><text x="417" y="486" text-anchor="middle" class="mono" font-size="11" fill="#A6B0FF">EX</text>
+  <text x="444" y="482" class="font body" fill="#E3E9F2">执行 git status --short</text>
+  <rect x="950" y="464" width="92" height="24" rx="12" fill="#173326" stroke="#2F6C52"/><text x="996" y="480" text-anchor="middle" class="font tiny" fill="#83E6BE">completed</text>
+  <text x="404" y="526" class="font small">预览模式生成的操作卡片，不会触碰真实文件系统。</text>
+  <rect x="404" y="544" width="620" height="28" rx="8" fill="#06090E" stroke="#202939"/><text x="416" y="563" class="mono" font-size="11" fill="#9AA7BA">M src/api.rs  ?? apps/agent-client/</text>
+
+  <rect x="712" y="618" width="352" height="64" rx="18" fill="#242339"/>
+  <text x="1042" y="644" text-anchor="end" class="font body" fill="#E9E7F4">继续，把补丁应用到 worktree</text>
+  <text x="1042" y="668" text-anchor="end" class="font tiny" fill="#89839F">You · 12:05</text>
+
+  <rect x="382" y="708" width="520" height="78" rx="18" class="panel"/>
+  <text x="404" y="738" class="font body" fill="#DCE4EF">检测到 src/api.rs 与本地修改冲突。我已保留双方版本并生成 conflict diff。</text>
+  <text x="404" y="766" class="font tiny">Gemini Agent · 12:05</text>
+
+  <rect x="330" y="820" width="794" height="84" rx="22" fill="#111824" stroke="#344054"/>
+  <text x="358" y="856" class="font body" fill="#6D798D">Message Gemini Agent…</text>
+  <line x1="352" y1="870" x2="1094" y2="870" stroke="#263044"/>
+  <text x="358" y="891" class="font tiny">Enter 发送 · Shift+Enter 换行 · polling bridge</text>
+  <rect x="1036" y="864" width="64" height="28" rx="10" fill="#6670F4"/><text x="1068" y="883" text-anchor="middle" class="font small" fill="#fff">发送</text>
+
+  <!-- Inspector -->
+  <rect x="1144" y="186" width="392" height="746" fill="#0C1119"/>
+  <line x1="1144" y1="186" x2="1144" y2="932" stroke="#263044"/>
+  <text x="1174" y="224" class="font label">BRIDGE CONTEXT</text>
+  <rect x="1170" y="240" width="336" height="132" rx="18" class="panel"/>
+  <text x="1192" y="270" class="font h">连接健康度</text>
+  <text x="1192" y="294" class="font small">latency 24ms · loss 0%</text>
+  <rect x="1192" y="314" width="244" height="7" rx="3.5" fill="#232C3A"/><rect x="1192" y="314" width="204" height="7" rx="3.5" fill="#4FD1A5"/>
+  <text x="1192" y="348" class="font small" fill="#73D9B4">Polling healthy</text>
+  <text x="1174" y="416" class="font label">OPERATIONS</text>
+  <rect x="1170" y="432" width="336" height="210" rx="18" class="panel"/>
+  <g class="font">
+    <circle cx="1194" cy="466" r="4" fill="#4FD1A5"/><text x="1210" y="470" class="body">patch · src/api.rs</text><text x="1210" y="490" class="tiny">completed · 184ms</text>
+    <circle cx="1194" cy="526" r="4" fill="#4FD1A5"/><text x="1210" y="530" class="body">search · todo!()</text><text x="1210" y="550" class="tiny">12 matches · 41ms</text>
+    <circle cx="1194" cy="586" r="4" fill="#F2C66D"/><text x="1210" y="590" class="body">write · README.md</text><text x="1210" y="610" class="tiny">conflict · manual review</text>
+  </g>
+  <text x="1174" y="690" class="font label">SECURITY</text>
+  <rect x="1170" y="706" width="336" height="128" rx="18" class="panel"/>
+  <text x="1192" y="736" class="font h">Token 不明文展示</text>
+  <text x="1192" y="760" class="font small">仅保存在本地客户端配置中</text>
+  <rect x="1192" y="784" width="82" height="24" rx="12" fill="#173326"/><text x="1233" y="800" text-anchor="middle" class="font tiny" fill="#83E6BE">path guard</text>
+  <rect x="1284" y="784" width="78" height="24" rx="12" fill="#1B2444"/><text x="1323" y="800" text-anchor="middle" class="font tiny" fill="#A6B0FF">read-only</text>
+
+  <!-- Design tokens -->
+  <rect x="64" y="952" width="1472" height="1" fill="#263044"/>
+  <text x="78" y="982" class="font small">DESIGN TOKENS</text>
+  <rect x="184" y="966" width="18" height="18" rx="5" fill="#7C8CFF"/><text x="210" y="980" class="font tiny">accent #7C8CFF</text>
+  <rect x="324" y="966" width="18" height="18" rx="5" fill="#4FD1A5"/><text x="350" y="980" class="font tiny">success #4FD1A5</text>
+  <rect x="480" y="966" width="18" height="18" rx="5" fill="#F2C66D"/><text x="506" y="980" class="font tiny">warning #F2C66D</text>
+  <rect x="634" y="966" width="18" height="18" rx="5" fill="#FF7B84"/><text x="660" y="980" class="font tiny">danger #FF7B84</text>
+  <rect x="788" y="966" width="18" height="18" rx="5" fill="#0A0F16" stroke="#263044"/><text x="814" y="980" class="font tiny">bg #0A0F16</text>
+  <rect x="920" y="966" width="18" height="18" rx="5" fill="#101722" stroke="#263044"/><text x="946" y="980" class="font tiny">panel #101722</text>
+  <rect x="1062" y="966" width="18" height="18" rx="5" fill="#182233" stroke="#263044"/><text x="1088" y="980" class="font tiny">active #182233</text>
+  <text x="1498" y="980" text-anchor="end" class="font tiny">solid-ui components: Button / Card / Dialog / Input / Textarea / Badge / Separator</text>
+</svg>
