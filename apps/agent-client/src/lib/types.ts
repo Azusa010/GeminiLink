@@ -32,6 +32,8 @@ export interface RootInfo {
 export interface TokenInfo {
   id?: string
   name?: string
+  /** Present on the localhost-only `/_ui/status` payload. Not returned by `/roots`. */
+  secret?: string
   roots?: RootInfo[]
   allow_exec?: boolean
 }

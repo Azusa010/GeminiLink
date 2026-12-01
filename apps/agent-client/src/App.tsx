@@ -6,6 +6,7 @@ import type { BridgeConfig, BridgeMode, BridgeStatus, ChatItem } from "@ui/lib/t
 import { ChatTimeline } from "./components/ChatTimeline"
 import { Composer } from "./components/Composer"
 import { Inspector } from "./components/Inspector"
+import { ConnectionWizard } from "./components/ConnectionWizard"
 import { SettingsDialog } from "./components/SettingsDialog"
 import { Sidebar } from "./components/Sidebar"
 import { StatusPill } from "./components/StatusPill"
@@ -338,6 +339,7 @@ function App() {
             <div class="flex items-center gap-2">
               <Button variant="ghost" size="sm" class="text-xs text-slate-400 hover:bg-white/10 hover:text-slate-100" onClick={togglePaused}>{paused() ? "恢复轮询" : "暂停轮询"}</Button>
               <Button variant="ghost" size="sm" class="text-xs text-slate-400 hover:bg-white/10 hover:text-slate-100" onClick={reconnect}>重新连接</Button>
+              <ConnectionWizard config={config()} onSave={saveConfig} onReconnect={reconnect} />
               <SettingsDialog config={config()} onSave={saveConfig} onReconnect={reconnect} />
             </div>
           </header>

@@ -1,0 +1,30 @@
+/*
+ * Theme hooks for the connection wizard.
+ * On main these fall back to the shadcn tokens. After the editorial restyle,
+ * --paper / --ink / --line (defined on :root, and not used by shadcn) take over
+ * without depending on the dashboard layout.
+ */
+.connection-wizard {
+  color: var(--ink, var(--popover-foreground)) !important;
+  background: var(--paper, var(--popover)) !important;
+  border: 1px solid var(--line, var(--border));
+}
+
+.connection-wizard-muted {
+  color: var(--faint, var(--muted-foreground));
+}
+
+.connection-wizard-soft {
+  background: var(--paper-soft, color-mix(in srgb, var(--foreground) 6%, transparent));
+  border: 1px solid var(--soft-line, var(--border));
+}
+
+.connection-wizard-trigger {
+  color: var(--ink, var(--foreground));
+  background: color-mix(in srgb, var(--paper, transparent) 86%, transparent);
+  border: 1px solid var(--line, var(--border));
+}
+
+.connection-wizard-trigger:hover {
+  background: var(--paper-soft, var(--muted));
+}
