@@ -15,7 +15,7 @@
 - **纵深安全防护**：
   - 常量时间 Bearer Token 校验与按 Token 隔离的授权目录（`roots`）。
   - 规范化路径守卫（`path_guard.rs`），拦截 `..` 路径穿越、符号链接逃逸与敏感文件（`.env`、`*.key`、`*.pem`、`.git/config` 等）。
-  - 命令执行默认关闭，开启后严格校验白名单（拒绝 `&&` / `;` / `|` 等命令拼接）并自动清理敏感环境变量。
+  - 命令执行默认关闭；开启后支持前缀白名单（默认拒绝 `&&` / `;` / `|` 拼接），也支持在信任本机环境时显式配置 `"exec_allowlist": ["*"]` 放行全自动命令执行，并自动清理敏感环境变量。
   - 全链路 JSONL 审计日志（`geminilink-audit.jsonl`）。
 
 ## 快速上手（Windows）
@@ -36,10 +36,11 @@
 winget install --id Cloudflare.cloudflared
 ```
 
-> **备选方案（免安装 / 遇到 Cloudflare 429 限流时）**：可直接在第二个 PowerShell 窗口运行 Windows 自带 SSH：
+> **内置 SSH 隧道模式（推荐，免装 `cloudflared` / 避免 `trycloudflare.com` 被拦或 429）**：支持自动心跳保活与断线重连，直接启动即可：
 > ```powershell
-> ssh -F NUL -o ServerAliveInterval=30 -R 80:127.0.0.1:18790 nokey@localhost.run
+> .\scripts\start-geminilink.ps1 -UseSshTunnel
 > ```
+> 也可在 `geminilink.json` 中把 `"tunnel.mode"` 设为 `"ssh"`，或运行 `.\geminilink.exe --tunnel-mode ssh`。
 
 ### 3. 为 Antigravity 双持准备隔离 Worktree（推荐）
 

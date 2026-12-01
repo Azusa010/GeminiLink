@@ -5,6 +5,7 @@ use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::RwLock;
+use tokio::time::{sleep, Duration};
 use tracing::{info, warn};
 
 #[derive(Debug, Clone, Default)]
@@ -31,6 +32,84 @@ pub fn spawn_tunnel(
                 st.public_url = cfg.public_url.clone();
                 st.status = "disabled".to_string();
                 return;
+            }
+            "ssh" | "lhr" | "localhost.run" => {
+                let null_cfg = if cfg!(windows) { "NUL" } else { "/dev/null" };
+                let forward_spec = format!("80:{}", bind_addr);
+                let re = Regex::new(r"https://[a-zA-Z0-9.-]+\.lhr\.life").unwrap();
+                let mut attempt: u32 = 0;
+
+                loop {
+                    attempt += 1;
+                    {
+                        let mut st = shared.write().await;
+                        st.mode = "ssh".to_string();
+                        st.status = if attempt == 1 {
+                            "starting".to_string()
+                        } else {
+                            format!("reconnecting (attempt {})", attempt)
+                        };
+                    }
+
+                    let mut child = match Command::new("ssh")
+                        .args([
+                            "-T",
+                            "-F",
+                            null_cfg,
+                            "-o",
+                            "StrictHostKeyChecking=no",
+                            "-o",
+                            "ServerAliveInterval=30",
+                            "-o",
+                            "ServerAliveCountMax=3",
+                            "-o",
+                            "ExitOnForwardFailure=yes",
+                            "-R",
+                            &forward_spec,
+                            "nokey@localhost.run",
+                        ])
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::null())
+                        .kill_on_drop(true)
+                        .spawn()
+                    {
+                        Ok(c) => c,
+                        Err(e) => {
+                            warn!("Could not launch 'ssh' for localhost.run tunnel: {}", e);
+                            let mut st = shared.write().await;
+                            st.status = format!("ssh_not_found: {}", e);
+                            return;
+                        }
+                    };
+
+                    if let Some(stdout) = child.stdout.take() {
+                        let mut reader = BufReader::new(stdout).lines();
+                        let mut announced = false;
+                        while let Ok(Some(line)) = reader.next_line().await {
+                            if !announced {
+                                if let Some(m) = re.find(&line) {
+                                    let url = m.as_str().to_string();
+                                    info!("SSH tunnel (localhost.run) active: {}", url);
+                                    {
+                                        let mut st = shared.write().await;
+                                        st.public_url = Some(url.clone());
+                                        st.status = "running".to_string();
+                                    }
+                                    print_connection_banner(&device_name, &url, &first_token_secret);
+                                    announced = true;
+                                }
+                            }
+                        }
+                    }
+
+                    let _ = child.wait().await;
+                    warn!("SSH tunnel disconnected; reconnecting in 3s...");
+                    {
+                        let mut st = shared.write().await;
+                        st.status = "reconnecting".to_string();
+                    }
+                    sleep(Duration::from_secs(3)).await;
+                }
             }
             "named" => {
                 let Some(token) = cfg.named_tunnel_token.clone() else {

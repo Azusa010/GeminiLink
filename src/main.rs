@@ -33,7 +33,11 @@ struct Cli {
     #[arg(long)]
     init: Option<PathBuf>,
 
-    /// Disable automatic Cloudflare Tunnel startup even if enabled in config
+    /// Override tunnel mode from config ("quick", "ssh", "named", or "none")
+    #[arg(long)]
+    tunnel_mode: Option<String>,
+
+    /// Disable automatic tunnel startup even if enabled in config
     #[arg(long)]
     no_tunnel: bool,
 
@@ -72,6 +76,9 @@ async fn main() {
         }
     };
 
+    if let Some(mode) = cli.tunnel_mode {
+        cfg.tunnel.mode = mode;
+    }
     if cli.no_tunnel {
         cfg.tunnel.mode = "none".to_string();
     }

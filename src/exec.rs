@@ -40,6 +40,10 @@ impl ExecManager {
         if trimmed.is_empty() {
             return false;
         }
+        // Explicit wildcard opt-in ("*") allows any non-empty command (including pipes/chaining).
+        if allowlist.iter().any(|a| a.trim() == "*") {
+            return true;
+        }
         // Reject shell chaining / redirection operators that could bypass prefix allowlists.
         let dangerous = ["&&", "||", ";", "|", "`", "$(", ">", "<", "\n", "\r"];
         if dangerous.iter().any(|op| trimmed.contains(op)) {
@@ -252,5 +256,15 @@ mod tests {
         assert!(ExecManager::is_command_allowed("git status -s", &list));
         assert!(!ExecManager::is_command_allowed("git status && del /f *", &list));
         assert!(!ExecManager::is_command_allowed("rm -rf /", &list));
+    }
+
+    #[test]
+    fn test_wildcard_allowlist() {
+        let list = vec!["*".into()];
+        assert!(ExecManager::is_command_allowed(
+            "git add . && git commit -m test && git push",
+            &list
+        ));
+        assert!(!ExecManager::is_command_allowed("   ", &list));
     }
 }

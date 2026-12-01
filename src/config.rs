@@ -23,7 +23,7 @@ pub struct AppConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TunnelConfig {
-    /// "quick" (cloudflared trycloudflare.com), "named" (Cloudflare token), or "none"
+    /// "quick" (cloudflared trycloudflare.com), "ssh" (localhost.run auto-reconnect), "named" (Cloudflare token), or "none"
     #[serde(default = "default_tunnel_mode")]
     pub mode: String,
     #[serde(default = "default_cloudflared_bin")]

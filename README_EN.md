@@ -15,7 +15,7 @@ High-performance local file & allowlisted command bridge for **Gemini Task Mode*
 - **Defense-in-Depth Security**:
   - Constant-time Bearer token authentication with per-token scoped roots (`read_only` supported).
   - Canonicalized `PathGuard` blocking `..` traversal, symlink escapes, and sensitive files (`.env`, `*.key`, `*.pem`, `.git/config`, SSH keys).
-  - Command execution is **disabled by default**; when enabled, enforces a strict command allowlist (blocking shell chaining operators `&&`, `;`, `|`), strips secret environment variables, and enforces timeouts.
+  - Command execution is **disabled by default**; when enabled, enforces a prefix allowlist (blocking shell chaining operators `&&`, `;`, `|`), or supports explicit `"exec_allowlist": ["*"]` opt-in for full-auto execution, while stripping secret environment variables and enforcing timeouts.
   - Full JSONL audit trail (`geminilink-audit.jsonl`).
 
 ## Quick Start (Windows)
@@ -34,10 +34,11 @@ Or download the pre-built artifact from [GitHub Actions](https://github.com/Azus
 winget install --id Cloudflare.cloudflared
 ```
 
-> **Fallback (if Quick Tunnel hits HTTP 429 on a shared IP)**: Run Windows built-in SSH in a second terminal:
+> **Built-in SSH Tunnel Mode (no `cloudflared` needed; avoids `trycloudflare.com` blocks / HTTP 429)**: Includes keepalive & automatic reconnect:
 > ```powershell
-> ssh -F NUL -o ServerAliveInterval=30 -R 80:127.0.0.1:18790 nokey@localhost.run
+> .\scripts\start-geminilink.ps1 -UseSshTunnel
 > ```
+> You can also set `"tunnel.mode": "ssh"` in `geminilink.json` or pass `--tunnel-mode ssh`.
 
 ### 3. Optional: Create an Isolated Git Worktree for Dual-Wielding
 
