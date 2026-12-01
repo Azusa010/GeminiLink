@@ -3,138 +3,1593 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GeminiLink 本地控制台</title>
+  <title>GeminiLink Agent Bridge</title>
   <style>
     :root {
-      --bg: #0f1117;
-      --card: #171a24;
-      --border: #262b3d;
-      --text: #e6e9f2;
-      --muted: #8f98b2;
-      --accent: #4c8dff;
-      --ok: #2ecc71;
-      --warn: #f1c40f;
-      --err: #ff5c5c;
+      color-scheme: dark;
+      --bg: #0b0d10;
+      --bg-soft: #10141a;
+      --panel: #151a21;
+      --panel-strong: #1a2029;
+      --panel-hover: #202835;
+      --border: #293241;
+      --border-soft: #202934;
+      --text: #edf2f7;
+      --muted: #8c98aa;
+      --muted-strong: #aeb8c7;
+      --accent: #68a6ff;
+      --accent-strong: #8bbcff;
+      --accent-bg: rgba(104, 166, 255, 0.14);
+      --ok: #48c78e;
+      --ok-bg: rgba(72, 199, 142, 0.12);
+      --warn: #f5bd4f;
+      --warn-bg: rgba(245, 189, 79, 0.13);
+      --err: #ff6b72;
+      --err-bg: rgba(255, 107, 114, 0.12);
+      --shadow: 0 18px 60px rgba(0, 0, 0, 0.38);
+      --radius-lg: 22px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --sidebar-width: 318px;
+      --composer-max: 920px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
     }
+
     * { box-sizing: border-box; }
+
+    [hidden] { display: none !important; }
+
+    html, body { height: 100%; }
+
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
-      background: var(--bg);
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 70% -10%, rgba(74, 124, 205, 0.16), transparent 34%),
+        radial-gradient(circle at 20% 100%, rgba(60, 170, 130, 0.08), transparent 32%),
+        var(--bg);
       color: var(--text);
-      padding: 24px;
     }
-    .wrap { max-width: 980px; margin: 0 auto; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-    h1 { margin: 0; font-size: 22px; letter-spacing: 0.3px; }
-    .badge {
-      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      background: #1d2c24; color: var(--ok); border: 1px solid #284b37;
-    }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 12px; padding: 16px;
-    }
-    .card h2 { margin: 0 0 12px 0; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
-    pre {
-      background: #0b0d12; border: 1px solid var(--border); border-radius: 8px;
-      padding: 12px; overflow-x: auto; font-size: 12px; line-height: 1.5; margin: 0;
-    }
+
+    button, input, textarea { font: inherit; }
+
     button {
-      background: var(--accent); color: #fff; border: none; border-radius: 8px;
-      padding: 8px 14px; font-size: 13px; cursor: pointer; margin-top: 10px;
+      border: 0;
+      color: inherit;
+      cursor: pointer;
     }
-    button:hover { opacity: 0.9; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; }
-    .ok { color: var(--ok); }
-    .conflict { color: var(--warn); }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+      height: 100vh;
+    }
+
+    .sidebar {
+      position: relative;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      border-right: 1px solid var(--border-soft);
+      background: rgba(14, 18, 24, 0.88);
+      backdrop-filter: blur(18px);
+    }
+
+    .brand {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 20px 18px 16px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      flex: 0 0 auto;
+      border: 1px solid rgba(104, 166, 255, 0.35);
+      border-radius: 13px;
+      background: linear-gradient(145deg, rgba(104, 166, 255, 0.2), rgba(72, 199, 142, 0.12));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .brand-mark svg { width: 22px; height: 22px; }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 720;
+      letter-spacing: 0.1px;
+    }
+
+    .brand p {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .sidebar-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px;
+      scrollbar-width: thin;
+      scrollbar-color: #364152 transparent;
+    }
+
+    .side-section {
+      margin-bottom: 14px;
+      padding: 14px;
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      background: rgba(21, 26, 33, 0.72);
+    }
+
+    .side-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 0 11px;
+      color: var(--muted-strong);
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+    }
+
+    .status-grid {
+      display: grid;
+      gap: 9px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .status-row strong {
+      overflow: hidden;
+      max-width: 178px;
+      color: var(--text);
+      font-weight: 560;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      width: fit-content;
+      padding: 5px 9px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--muted-strong);
+      font-size: 11px;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+
+    .pill::before {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--muted);
+      content: "";
+    }
+
+    .pill.live { border-color: rgba(72, 199, 142, 0.35); background: var(--ok-bg); color: #91e5bf; }
+    .pill.live::before { background: var(--ok); box-shadow: 0 0 12px rgba(72, 199, 142, 0.7); }
+    .pill.preview { border-color: rgba(245, 189, 79, 0.35); background: var(--warn-bg); color: #ffd987; }
+    .pill.preview::before { background: var(--warn); }
+    .pill.offline, .pill.error { border-color: rgba(255, 107, 114, 0.35); background: var(--err-bg); color: #ff9aa0; }
+    .pill.offline::before, .pill.error::before { background: var(--err); }
+
+    .field {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .field label {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+    }
+
+    .field input {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--border-soft);
+      border-radius: 9px;
+      outline: none;
+      background: rgba(8, 11, 15, 0.82);
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    .field input:focus {
+      border-color: rgba(104, 166, 255, 0.62);
+      box-shadow: 0 0 0 3px rgba(104, 166, 255, 0.13);
+    }
+
+    .button-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 32px;
+      padding: 7px 11px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: rgba(30, 38, 49, 0.82);
+      color: var(--muted-strong);
+      font-size: 12px;
+      font-weight: 650;
+      transition: transform 120ms ease, background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .btn:hover {
+      border-color: #3a4658;
+      background: var(--panel-hover);
+      color: var(--text);
+      transform: translateY(-1px);
+    }
+
+    .btn.primary {
+      border-color: rgba(104, 166, 255, 0.42);
+      background: var(--accent-bg);
+      color: var(--accent-strong);
+    }
+
+    .btn.ghost {
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .btn.icon {
+      width: 34px;
+      padding: 0;
+    }
+
+    .btn svg {
+      width: 16px;
+      height: 16px;
+      flex: 0 0 auto;
+    }
+
+    .roots-list, .audit-list {
+      display: grid;
+      gap: 9px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .root-item {
+      min-width: 0;
+      padding: 9px 10px;
+      border: 1px solid var(--border-soft);
+      border-radius: 9px;
+      background: rgba(9, 12, 16, 0.48);
+    }
+
+    .root-item strong {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+      font-size: 12px;
+    }
+
+    .root-item > span {
+      display: block;
+      overflow: hidden;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .mini-badge {
+      flex: 0 0 auto;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(104, 166, 255, 0.1);
+      color: var(--accent-strong);
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .audit-item {
+      display: grid;
+      grid-template-columns: 9px minmax(0, 1fr);
+      gap: 9px;
+      align-items: start;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .audit-dot {
+      width: 7px;
+      height: 7px;
+      margin-top: 4px;
+      border-radius: 999px;
+      background: var(--muted);
+    }
+
+    .audit-dot.ok { background: var(--ok); }
+    .audit-dot.conflict, .audit-dot.failed { background: var(--warn); }
+    .audit-dot.error { background: var(--err); }
+
+    .audit-main {
+      min-width: 0;
+    }
+
+    .audit-main strong {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--muted-strong);
+      font-size: 11px;
+    }
+
+    .audit-main > span {
+      display: block;
+      overflow: hidden;
+      margin-top: 2px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .empty-note {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .chat-shell {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .topbar {
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      min-height: 68px;
+      padding: 14px 22px;
+      border-bottom: 1px solid var(--border-soft);
+      background: rgba(11, 13, 16, 0.76);
+      backdrop-filter: blur(18px);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      gap: 12px;
+    }
+
+    .menu-toggle { display: none; }
+
+    .title-block { min-width: 0; }
+
+    .title-block h2 {
+      overflow: hidden;
+      margin: 0;
+      font-size: 15px;
+      font-weight: 720;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .title-block p {
+      overflow: hidden;
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    .demo-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 10px 22px;
+      border-bottom: 1px solid rgba(245, 189, 79, 0.18);
+      background: rgba(245, 189, 79, 0.08);
+      color: #f7d995;
+      font-size: 12px;
+    }
+
+    .demo-banner[hidden] { display: none; }
+
+    .messages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 30px 24px 22px;
+      scroll-behavior: smooth;
+      scrollbar-width: thin;
+      scrollbar-color: #364152 transparent;
+    }
+
+    .messages-inner {
+      width: min(100%, 920px);
+      margin: 0 auto;
+    }
+
+    .empty-state {
+      display: grid;
+      place-items: center;
+      min-height: calc(100vh - 230px);
+      text-align: center;
+    }
+
+    .empty-card {
+      width: min(100%, 620px);
+    }
+
+    .empty-card h3 {
+      margin: 16px 0 8px;
+      font-size: 25px;
+      letter-spacing: -0.3px;
+    }
+
+    .empty-card p {
+      margin: 0 auto 24px;
+      max-width: 520px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .hero-mark {
+      display: grid;
+      place-items: center;
+      width: 58px;
+      height: 58px;
+      margin: 0 auto;
+      border: 1px solid rgba(104, 166, 255, 0.32);
+      border-radius: 20px;
+      background: linear-gradient(145deg, rgba(104, 166, 255, 0.18), rgba(72, 199, 142, 0.12));
+    }
+
+    .hero-mark svg { width: 30px; height: 30px; }
+
+    .suggestions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .suggestion {
+      padding: 13px 14px;
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      background: rgba(21, 26, 33, 0.74);
+      color: var(--muted-strong);
+      text-align: left;
+      font-size: 12px;
+      line-height: 1.5;
+      transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
+    }
+
+    .suggestion:hover {
+      border-color: rgba(104, 166, 255, 0.38);
+      background: var(--panel-hover);
+      transform: translateY(-1px);
+    }
+
+    .day-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 20px 0 16px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .day-divider::before, .day-divider::after {
+      height: 1px;
+      flex: 1;
+      background: var(--border-soft);
+      content: "";
+    }
+
+    .message-row {
+      display: flex;
+      gap: 12px;
+      margin: 0 0 22px;
+    }
+
+    .message-row.user {
+      justify-content: flex-end;
+    }
+
+    .avatar {
+      display: grid;
+      place-items: center;
+      width: 31px;
+      height: 31px;
+      flex: 0 0 auto;
+      border-radius: 11px;
+      background: var(--panel-strong);
+      color: var(--accent-strong);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .avatar.user {
+      order: 2;
+      background: linear-gradient(145deg, rgba(104, 166, 255, 0.36), rgba(104, 166, 255, 0.13));
+      color: #d7e8ff;
+    }
+
+    .message-content {
+      min-width: 0;
+      max-width: min(760px, calc(100% - 48px));
+    }
+
+    .message-row.user .message-content {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+
+    .bubble {
+      padding: 13px 15px;
+      border: 1px solid var(--border-soft);
+      border-radius: 17px;
+      background: rgba(21, 26, 33, 0.84);
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+      color: #e8edf5;
+      font-size: 13px;
+      line-height: 1.66;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+
+    .message-row.user .bubble {
+      border-color: rgba(104, 166, 255, 0.26);
+      border-radius: 17px 17px 6px 17px;
+      background: linear-gradient(145deg, rgba(64, 116, 190, 0.38), rgba(49, 83, 137, 0.24));
+    }
+
+    .message-row.assistant .bubble { border-radius: 6px 17px 17px 17px; }
+
+    .message-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .send-state {
+      color: var(--accent-strong);
+    }
+
+    .operation-card {
+      width: min(100%, 760px);
+      margin: 0 0 18px 43px;
+      overflow: hidden;
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      background: rgba(18, 23, 30, 0.82);
+    }
+
+    .operation-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.018);
+    }
+
+    .operation-title {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      gap: 9px;
+      font-size: 12px;
+      font-weight: 720;
+    }
+
+    .operation-icon {
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      flex: 0 0 auto;
+      border-radius: 8px;
+      background: var(--accent-bg);
+      color: var(--accent-strong);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .operation-target {
+      overflow: hidden;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .operation-body {
+      padding: 11px 12px;
+      color: var(--muted-strong);
+      font-size: 12px;
+      line-height: 1.58;
+    }
+
+    .operation-body pre {
+      overflow: auto;
+      margin: 8px 0 0;
+      padding: 10px;
+      border: 1px solid var(--border-soft);
+      border-radius: 9px;
+      background: rgba(5, 8, 11, 0.75);
+      color: #cbd6e4;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      white-space: pre-wrap;
+    }
+
+    .composer-wrap {
+      position: relative;
+      z-index: 12;
+      padding: 12px 24px 18px;
+      border-top: 1px solid var(--border-soft);
+      background: linear-gradient(180deg, rgba(11, 13, 16, 0.25), rgba(11, 13, 16, 0.92) 28%);
+    }
+
+    .composer {
+      width: min(100%, var(--composer-max));
+      margin: 0 auto;
+      border: 1px solid #334052;
+      border-radius: 24px;
+      background: rgba(25, 31, 40, 0.92);
+      box-shadow: var(--shadow);
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .composer:focus-within {
+      border-color: rgba(104, 166, 255, 0.58);
+      box-shadow: 0 0 0 4px rgba(104, 166, 255, 0.11), var(--shadow);
+    }
+
+    .composer textarea {
+      display: block;
+      width: 100%;
+      max-height: 190px;
+      min-height: 54px;
+      padding: 17px 18px 6px;
+      border: 0;
+      outline: 0;
+      resize: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.52;
+    }
+
+    .composer textarea::placeholder { color: #677389; }
+
+    .composer-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px 10px 14px;
+    }
+
+    .composer-hint {
+      overflow: hidden;
+      color: var(--muted);
+      font-size: 11px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .send-button {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 14px;
+      background: var(--accent);
+      color: #06101f;
+      transition: transform 120ms ease, background 120ms ease;
+    }
+
+    .send-button:hover { background: var(--accent-strong); transform: translateY(-1px); }
+    .send-button svg { width: 18px; height: 18px; }
+
+    .composer-note {
+      width: min(100%, var(--composer-max));
+      margin: 8px auto 0;
+      color: #647084;
+      font-size: 10px;
+      line-height: 1.45;
+      text-align: center;
+    }
+
+    .sidebar-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      display: none;
+      background: rgba(0, 0, 0, 0.48);
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    @media (max-width: 940px) {
+      .app { grid-template-columns: 1fr; }
+
+      .sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: min(86vw, var(--sidebar-width));
+        transform: translateX(-102%);
+        transition: transform 180ms ease;
+        box-shadow: var(--shadow);
+      }
+
+      body.sidebar-open .sidebar { transform: translateX(0); }
+      body.sidebar-open .sidebar-scrim { display: block; }
+      .menu-toggle { display: inline-flex; }
+      .topbar { padding-inline: 14px; }
+      .topbar-actions .wide-only { display: none; }
+      .messages { padding-inline: 14px; }
+      .composer-wrap { padding-inline: 12px; }
+      .operation-card { margin-left: 0; width: 100%; }
+    }
+
+    @media (max-width: 620px) {
+      .suggestions { grid-template-columns: 1fr; }
+      .message-content { max-width: calc(100% - 42px); }
+      .avatar { width: 28px; height: 28px; border-radius: 9px; }
+      .title-block p { display: none; }
+      .demo-banner { align-items: flex-start; flex-direction: column; gap: 6px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        transition: none !important;
+      }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div>
-        <h1>GeminiLink 本地控制台</h1>
-        <div id="device" style="color: var(--muted); font-size: 13px; margin-top: 4px;">加载中...</div>
+  <div class="app">
+    <aside class="sidebar" aria-label="Agent bridge sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 8.5A5.5 5.5 0 0 1 12.5 3h.2A5.3 5.3 0 0 1 18 8.3c0 1.2-.4 2.3-1.1 3.2.7.9 1.1 2 1.1 3.2a5.3 5.3 0 0 1-5.3 5.3h-.2A5.5 5.5 0 0 1 7 15.5" opacity=".35"/>
+            <path d="M8 12h8M12 8v8"/>
+            <circle cx="12" cy="12" r="9"/>
+          </svg>
+        </div>
+        <div>
+          <h1>GeminiLink Agent Bridge</h1>
+          <p>本地Agent操作桥接控制台</p>
+        </div>
       </div>
-      <span id="statusBadge" class="badge">Connecting...</span>
-    </header>
 
-    <div class="grid">
-      <div class="card">
-        <h2>发送给 Gemini Task 的连接信息</h2>
-        <pre id="promptBox" class="mono">等待隧道就绪...</pre>
-        <button onclick="copyPrompt()">复制连接信息</button>
-      </div>
-      <div class="card">
-        <h2>已授权目录（Roots）</h2>
-        <div id="rootsBox" style="font-size: 13px; line-height: 1.7;">加载中...</div>
-      </div>
-    </div>
+      <div class="sidebar-scroll">
+        <section class="side-section">
+          <h2 class="side-title">连接状态 <span id="sideModePill" class="pill preview">检查中</span></h2>
+          <div class="status-grid">
+            <div class="status-row"><span>设备</span><strong id="deviceName">-</strong></div>
+            <div class="status-row"><span>隧道</span><strong id="tunnelStatus">-</strong></div>
+            <div class="status-row"><span>轮询</span><strong id="pollStatus">-</strong></div>
+            <div class="status-row"><span>游标</span><strong id="cursorValue" class="mono">0</strong></div>
+          </div>
+        </section>
 
-    <div class="card">
-      <h2>实时操作审计日志（最近 200 条）</h2>
-      <table>
-        <thead>
-          <tr><th>时间</th><th>动作</th><th>目标</th><th>状态</th><th>耗时</th></tr>
-        </thead>
-        <tbody id="auditBody"></tbody>
-      </table>
-    </div>
+        <section class="side-section">
+          <h2 class="side-title">桥接设置</h2>
+          <div class="field">
+            <label for="bridgeUrlInput">Bridge URL</label>
+            <input id="bridgeUrlInput" class="mono" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label for="bridgeTokenInput">Bearer Token（本地保存，不明文展示）</label>
+            <input id="bridgeTokenInput" class="mono" type="password" autocomplete="off" spellcheck="false" placeholder="可选" />
+          </div>
+          <div class="button-row">
+            <button id="saveSettingsButton" class="btn primary" type="button">保存并重连</button>
+            <button id="testConnectionButton" class="btn" type="button">测试连接</button>
+          </div>
+        </section>
+
+        <section class="side-section">
+          <h2 class="side-title">授权目录</h2>
+          <ul id="rootsList" class="roots-list"></ul>
+          <p id="rootsEmpty" class="empty-note">尚未获取授权目录。</p>
+        </section>
+
+        <section class="side-section">
+          <h2 class="side-title">最近文件操作</h2>
+          <ul id="auditList" class="audit-list"></ul>
+          <p id="auditEmpty" class="empty-note">暂无审计记录。</p>
+        </section>
+      </div>
+    </aside>
+    <div id="sidebarScrim" class="sidebar-scrim"></div>
+
+    <main class="chat-shell">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="menuButton" class="btn icon menu-toggle" type="button" aria-label="打开侧栏">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <div class="title-block">
+            <h2>Agent Bridge Session</h2>
+            <p id="bridgeSubtitle">轮询模式 · 前端 API 适配层已就绪</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="modePill" class="pill preview">检查中</span>
+          <button id="pauseButton" class="btn wide-only" type="button">暂停轮询</button>
+          <button id="copyButton" class="btn wide-only" type="button">复制连接信息</button>
+          <button id="clearButton" class="btn ghost" type="button">清空会话</button>
+        </div>
+      </header>
+
+      <div id="demoBanner" class="demo-banner" hidden>
+        <span>当前是前端预览模式：后端 Agent 消息接口尚未接入。消息会按接口契约本地排队，并显示模拟 Agent 事件用于验证 UI。</span>
+        <button id="dismissDemoButton" class="btn" type="button">知道了</button>
+      </div>
+
+      <section id="messages" class="messages" aria-live="polite" aria-label="Agent conversation">
+        <div class="messages-inner" id="messagesInner">
+          <div id="emptyState" class="empty-state">
+            <div class="empty-card">
+              <div class="hero-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.3 0-2.6-.3-3.7-.8L3 21l1.4-5.2A8.5 8.5 0 1 1 21 12Z"/>
+                  <path d="M8.5 11h7M8.5 14h4"/>
+                </svg>
+              </div>
+              <h3>向本地 Agent 发送指令</h3>
+              <p>这里会显示 Agent 的回复、文件读写、补丁、搜索和命令执行事件。后端未接入时，前端会以轮询契约模拟完整交互。</p>
+              <div class="suggestions">
+                <button class="suggestion" type="button" data-prompt="检查当前工作区状态，并列出最近修改的文件。">检查当前工作区状态，并列出最近修改的文件。</button>
+                <button class="suggestion" type="button" data-prompt="阅读项目结构，给出下一步开发计划。">阅读项目结构，给出下一步开发计划。</button>
+                <button class="suggestion" type="button" data-prompt="执行允许的测试命令，并总结失败原因。">执行允许的测试命令，并总结失败原因。</button>
+                <button class="suggestion" type="button" data-prompt="为我准备一个可审查的 patch，先不要写入。">为我准备一个可审查的 patch，先不要写入。</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="composer-wrap">
+        <form id="composer" class="composer">
+          <textarea id="composerInput" rows="1" placeholder="给 Agent 发送指令，Enter 发送，Shift+Enter 换行"></textarea>
+          <div class="composer-toolbar">
+            <div id="composerHint" class="composer-hint">POST /api/agent/messages · GET /api/agent/events?after=cursor</div>
+            <button id="sendButton" class="send-button" type="submit" aria-label="发送消息">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
+          </div>
+        </form>
+        <div class="composer-note">前端采用轮询式桥接：发送消息写入 outbox，Agent 事件通过 cursor 增量拉取。请勿在消息中粘贴密钥。</div>
+      </footer>
+    </main>
   </div>
 
   <script>
-    let currentPrompt = "";
-    async function refresh() {
-      try {
-        const res = await fetch("/_ui/status");
-        const data = await res.json();
-        document.getElementById("device").textContent =
-          `设备: ${data.device_name}  |  本地监听: ${data.bind_addr}  |  隧道模式: ${data.tunnel.mode}`;
-        document.getElementById("statusBadge").textContent =
-          `Tunnel: ${data.tunnel.status}`;
+    (() => {
+      "use strict";
 
-        const url = data.tunnel.public_url || `http://${data.bind_addr}`;
-        const tok = data.tokens[0];
-        currentPrompt =
-`使用 geminilink 技能连接我的本地 Windows 电脑：
-- GEMINILINK_URL: ${url}
-- GEMINILINK_TOKEN: ${tok ? tok.secret : ""}
-- 设备名: ${data.device_name}`;
-        document.getElementById("promptBox").textContent = currentPrompt;
+      // polling-v1 contract expected by this frontend:
+      // POST /api/agent/messages accepts {id, role, content, created_at, client};
+      // GET /api/agent/events?after=<cursor>&limit=100 returns {cursor, events},
+      // where events are message events ({type:"message", role, content}) or
+      // operation events ({type:"operation", operation:{action,target,status,...}}).
+      const AGENT_API = {
+        send: "/api/agent/messages",
+        events: "/api/agent/events",
+        status: "/_ui/status"
+      };
 
-        const rootsHtml = data.tokens.map(t =>
-          `<div><strong>${t.name}</strong> (exec: ${t.allow_exec ? "开启" : "关闭"})<ul>` +
-          t.roots.map(r => `<li class="mono">[${r.alias}] ${r.path} ${r.read_only ? "(只读)" : "(可读写)"}</li>`).join("") +
-          `</ul></div>`
-        ).join("");
-        document.getElementById("rootsBox").innerHTML = rootsHtml;
+      const STORAGE_KEYS = {
+        messages: "geminilink.agent.messages.v1",
+        cursor: "geminilink.agent.cursor.v1",
+        baseUrl: "geminilink.bridge.baseUrl.v1",
+        token: "geminilink.bridge.token.v1",
+        dismissedDemo: "geminilink.demo.dismissed.v1"
+      };
 
-        const tbody = document.getElementById("auditBody");
-        tbody.innerHTML = data.recent_audit.slice(0, 30).map(a =>
-          `<tr>
-            <td class="mono">${a.ts.replace("T", " ").slice(0, 19)}</td>
-            <td class="mono">${a.action}</td>
-            <td class="mono">${a.target}</td>
-            <td class="${a.status === "ok" ? "ok" : "conflict"}">${a.status}</td>
-            <td class="mono">${a.duration_ms} ms</td>
-          </tr>`
-        ).join("");
-      } catch (e) {
-        document.getElementById("statusBadge").textContent = "Disconnected";
+      const defaultBaseUrl = () => {
+        if (location.protocol === "http:" || location.protocol === "https:") {
+          return location.origin;
+        }
+        return "http://127.0.0.1:18790";
+      };
+
+      const state = {
+        messages: loadJson(STORAGE_KEYS.messages, []),
+        cursor: localStorage.getItem(STORAGE_KEYS.cursor) || "0",
+        baseUrl: localStorage.getItem(STORAGE_KEYS.baseUrl) || defaultBaseUrl(),
+        token: localStorage.getItem(STORAGE_KEYS.token) || "",
+        mode: "checking",
+        bridgeApiAvailable: null,
+        polling: true,
+        pollTimer: null,
+        pollInFlight: false,
+        status: null,
+        demoDismissed: localStorage.getItem(STORAGE_KEYS.dismissedDemo) === "1",
+        sending: false
+      };
+
+      const dom = {
+        messages: document.getElementById("messages"),
+        messagesInner: document.getElementById("messagesInner"),
+        emptyState: document.getElementById("emptyState"),
+        composer: document.getElementById("composer"),
+        composerInput: document.getElementById("composerInput"),
+        sendButton: document.getElementById("sendButton"),
+        composerHint: document.getElementById("composerHint"),
+        modePill: document.getElementById("modePill"),
+        sideModePill: document.getElementById("sideModePill"),
+        pauseButton: document.getElementById("pauseButton"),
+        copyButton: document.getElementById("copyButton"),
+        clearButton: document.getElementById("clearButton"),
+        demoBanner: document.getElementById("demoBanner"),
+        dismissDemoButton: document.getElementById("dismissDemoButton"),
+        bridgeSubtitle: document.getElementById("bridgeSubtitle"),
+        deviceName: document.getElementById("deviceName"),
+        tunnelStatus: document.getElementById("tunnelStatus"),
+        pollStatus: document.getElementById("pollStatus"),
+        cursorValue: document.getElementById("cursorValue"),
+        bridgeUrlInput: document.getElementById("bridgeUrlInput"),
+        bridgeTokenInput: document.getElementById("bridgeTokenInput"),
+        saveSettingsButton: document.getElementById("saveSettingsButton"),
+        testConnectionButton: document.getElementById("testConnectionButton"),
+        rootsList: document.getElementById("rootsList"),
+        rootsEmpty: document.getElementById("rootsEmpty"),
+        auditList: document.getElementById("auditList"),
+        auditEmpty: document.getElementById("auditEmpty"),
+        menuButton: document.getElementById("menuButton"),
+        sidebarScrim: document.getElementById("sidebarScrim")
+      };
+
+      function loadJson(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (_) {
+          return fallback;
+        }
       }
-    }
-    function copyPrompt() {
-      navigator.clipboard.writeText(currentPrompt);
-      alert("已复制到剪贴板，可直接粘贴到 Gemini Task 对话中！");
-    }
-    refresh();
-    setInterval(refresh, 3000);
+
+      function saveMessages() {
+        const compact = state.messages.slice(-120).map((message) => ({ ...message, sending: false }));
+        localStorage.setItem(STORAGE_KEYS.messages, JSON.stringify(compact));
+      }
+
+      function saveCursor(cursor) {
+        state.cursor = String(cursor || "0");
+        localStorage.setItem(STORAGE_KEYS.cursor, state.cursor);
+        dom.cursorValue.textContent = state.cursor;
+      }
+
+      function uid(prefix) {
+        if (crypto.randomUUID) return `${prefix}_${crypto.randomUUID()}`;
+        return `${prefix}_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+      }
+
+      function nowIso() {
+        return new Date().toISOString();
+      }
+
+      function formatTime(value) {
+        const date = value ? new Date(value) : new Date();
+        if (Number.isNaN(date.getTime())) return "-";
+        return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      }
+
+      function formatDateTime(value) {
+        const date = value ? new Date(value) : new Date();
+        if (Number.isNaN(date.getTime())) return "-";
+        return date.toLocaleString([], { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+      }
+
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      }
+
+      function normalizeBaseUrl(value) {
+        return String(value || "").trim().replace(/\/+$/, "");
+      }
+
+      async function apiFetch(path, options = {}) {
+        const base = normalizeBaseUrl(state.baseUrl);
+        const headers = new Headers(options.headers || {});
+        headers.set("Accept", "application/json");
+        if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+        if (state.token) headers.set("Authorization", `Bearer ${state.token}`);
+        const response = await fetch(`${base}${path}`, { ...options, headers });
+        const text = await response.text();
+        let data = null;
+        try { data = text ? JSON.parse(text) : {}; } catch (_) { data = { raw: text }; }
+        if (!response.ok) {
+          const error = new Error(data.error || `HTTP ${response.status}`);
+          error.status = response.status;
+          error.data = data;
+          throw error;
+        }
+        return data;
+      }
+
+      function isMissingEndpoint(error) {
+        return error && (error.status === 404 || error.status === 405 || error.status === 501);
+      }
+
+      function setMode(mode, detail) {
+        state.mode = mode;
+        const labels = {
+          checking: "检查中",
+          live: "Agent API 已连接",
+          preview: "前端预览模式",
+          offline: "桥接离线",
+          paused: "轮询已暂停"
+        };
+        const classes = {
+          checking: "pill preview",
+          live: "pill live",
+          preview: "pill preview",
+          offline: "pill offline",
+          paused: "pill offline"
+        };
+        const label = labels[mode] || mode;
+        for (const node of [dom.modePill, dom.sideModePill]) {
+          node.className = classes[mode] || "pill preview";
+          node.textContent = label;
+        }
+        dom.bridgeSubtitle.textContent = detail || defaultSubtitle();
+        dom.demoBanner.hidden = state.demoDismissed || mode !== "preview";
+      }
+
+      function defaultSubtitle() {
+        if (state.mode === "live") return "轮询模式 · 已连接 Agent Bridge API";
+        if (state.mode === "offline") return "轮询模式 · 无法连接 Bridge";
+        if (state.mode === "paused") return "轮询模式 · 已暂停";
+        return "轮询模式 · 前端 API 适配层已就绪";
+      }
+
+      function addMessage(message, options = {}) {
+        const normalized = {
+          id: message.id || uid("msg"),
+          type: message.type || "message",
+          role: message.role || "assistant",
+          content: message.content || "",
+          created_at: message.created_at || nowIso(),
+          status: message.status || "sent",
+          operation: message.operation || null
+        };
+        const exists = state.messages.some((item) => item.id === normalized.id);
+        if (!exists) {
+          state.messages.push(normalized);
+          state.messages = state.messages.slice(-160);
+          saveMessages();
+          renderMessages();
+          if (!options.preserveScroll) scrollToBottom();
+        }
+        return normalized;
+      }
+
+      function updateMessage(id, patch) {
+        const message = state.messages.find((item) => item.id === id);
+        if (!message) return;
+        Object.assign(message, patch);
+        saveMessages();
+        renderMessages();
+      }
+
+      function renderMessages() {
+        const oldEmpty = dom.emptyState;
+        dom.messagesInner.querySelectorAll("[data-rendered]").forEach((node) => node.remove());
+        const hasMessages = state.messages.length > 0;
+        oldEmpty.hidden = hasMessages;
+
+        let lastDay = "";
+        for (const message of state.messages) {
+          const day = new Date(message.created_at).toDateString();
+          if (day !== lastDay) {
+            const divider = el("div", "day-divider", new Date(message.created_at).toLocaleDateString([], { month: "long", day: "numeric", weekday: "short" }));
+            divider.dataset.rendered = "1";
+            dom.messagesInner.appendChild(divider);
+            lastDay = day;
+          }
+          const node = message.type === "operation" ? renderOperationMessage(message) : renderChatMessage(message);
+          node.dataset.rendered = "1";
+          dom.messagesInner.appendChild(node);
+        }
+      }
+
+      function renderChatMessage(message) {
+        const row = el("article", `message-row ${message.role === "user" ? "user" : "assistant"}`);
+        const avatar = el("div", `avatar ${message.role === "user" ? "user" : ""}`, message.role === "user" ? "你" : "AI");
+        const content = el("div", "message-content");
+        const bubble = el("div", "bubble", message.content);
+        const meta = el("div", "message-meta");
+        meta.appendChild(el("span", "", formatTime(message.created_at)));
+        if (message.status && message.status !== "sent") {
+          meta.appendChild(el("span", "send-state", message.status));
+        }
+        content.appendChild(bubble);
+        content.appendChild(meta);
+        row.appendChild(avatar);
+        row.appendChild(content);
+        return row;
+      }
+
+      function renderOperationMessage(message) {
+        const op = message.operation || {};
+        const card = el("article", "operation-card");
+        const head = el("div", "operation-head");
+        const title = el("div", "operation-title");
+        const action = String(op.action || "operation");
+        title.appendChild(el("span", "operation-icon", action.slice(0, 2).toUpperCase()));
+        const titleText = el("div");
+        titleText.appendChild(el("div", "", op.summary || `${action} ${op.status || "completed"}`));
+        titleText.appendChild(el("div", "operation-target", op.target || message.content || "workspace"));
+        title.appendChild(titleText);
+        const status = el("span", `pill ${pillClassForStatus(op.status)}`, op.status || "ok");
+        head.appendChild(title);
+        head.appendChild(status);
+        card.appendChild(head);
+
+        const body = el("div", "operation-body");
+        const lines = [];
+        if (op.detail) lines.push(op.detail);
+        if (op.duration_ms !== undefined) lines.push(`耗时 ${op.duration_ms} ms`);
+        if (op.bytes !== undefined) lines.push(`数据量 ${op.bytes} bytes`);
+        body.appendChild(el("div", "", lines.join(" · ") || "Agent 操作事件"));
+        if (op.output) body.appendChild(el("pre", "", op.output));
+        card.appendChild(body);
+        return card;
+      }
+
+      function pillClassForStatus(status) {
+        const normalized = String(status || "").toLowerCase();
+        if (["ok", "completed", "success", "running"].includes(normalized)) return "live";
+        if (["conflict", "timed_out", "cancelled", "submitted"].includes(normalized)) return "preview";
+        if (["failed", "error"].includes(normalized)) return "offline";
+        return "preview";
+      }
+
+      function scrollToBottom() {
+        requestAnimationFrame(() => {
+          dom.messages.scrollTop = dom.messages.scrollHeight;
+        });
+      }
+
+      function autosizeComposer() {
+        dom.composerInput.style.height = "auto";
+        dom.composerInput.style.height = `${Math.min(dom.composerInput.scrollHeight, 190)}px`;
+      }
+
+      async function sendCurrentMessage() {
+        const content = dom.composerInput.value.trim();
+        if (!content || state.sending) return;
+        state.sending = true;
+        dom.sendButton.disabled = true;
+        dom.composerInput.value = "";
+        autosizeComposer();
+
+        const localMessage = addMessage({
+          role: "user",
+          content,
+          status: "发送中",
+          created_at: nowIso()
+        });
+
+        try {
+          await apiFetch(AGENT_API.send, {
+            method: "POST",
+            body: JSON.stringify({
+              id: localMessage.id,
+              role: "user",
+              content,
+              created_at: localMessage.created_at,
+              client: { surface: "geminilink-local-ui", protocol: "polling-v1" }
+            })
+          });
+          state.bridgeApiAvailable = true;
+          updateMessage(localMessage.id, { status: "已发送" });
+          setMode("live");
+          schedulePoll(80);
+        } catch (error) {
+          if (isMissingEndpoint(error)) {
+            state.bridgeApiAvailable = false;
+            updateMessage(localMessage.id, { status: "已排队（预览）" });
+            setMode("preview");
+            simulateAgentResponse(content);
+          } else {
+            updateMessage(localMessage.id, { status: "发送失败，待重试" });
+            setMode("offline", `轮询模式 · ${error.message || "无法连接 Bridge"}`);
+          }
+        } finally {
+          state.sending = false;
+          dom.sendButton.disabled = false;
+          dom.composerInput.focus();
+        }
+      }
+
+      function simulateAgentResponse(prompt) {
+        const started = Date.now();
+        window.setTimeout(() => {
+          addMessage({
+            type: "operation",
+            role: "assistant",
+            created_at: nowIso(),
+            operation: {
+              action: "queue",
+              target: "/api/agent/messages",
+              status: "submitted",
+              summary: "消息已进入本地 outbox",
+              detail: "后端桥接接口尚未实现，前端已按 polling-v1 契约保存消息。",
+              duration_ms: Date.now() - started
+            }
+          });
+        }, 320);
+
+        window.setTimeout(() => {
+          addMessage({
+            role: "assistant",
+            created_at: nowIso(),
+            content: `前端预览已收到你的指令：\n\n“${truncate(prompt, 160)}”\n\n后端接入后，这里会显示真实 Agent 回复；文件读取、写入、patch、search 和 exec 会以工具操作卡片插入同一时间线。`
+          });
+        }, 760);
+
+        window.setTimeout(() => {
+          addMessage({
+            type: "operation",
+            role: "assistant",
+            created_at: nowIso(),
+            operation: {
+              action: "poll",
+              target: "/api/agent/events?after=" + state.cursor,
+              status: "ok",
+              summary: "轮询游标等待后端事件",
+              detail: "UI 会持续使用 cursor 增量拉取 Agent 事件。",
+              duration_ms: 3
+            }
+          });
+        }, 1080);
+      }
+
+      function truncate(text, max) {
+        return text.length > max ? `${text.slice(0, max)}…` : text;
+      }
+
+      function normalizeIncomingEvent(event) {
+        if (!event || typeof event !== "object") return null;
+        if (event.cursor !== undefined) saveCursor(event.cursor);
+        const base = {
+          id: event.id || uid("evt"),
+          created_at: event.created_at || event.ts || nowIso()
+        };
+        if (event.type === "operation" || event.operation) {
+          return {
+            ...base,
+            type: "operation",
+            role: "assistant",
+            operation: event.operation || {
+              action: event.action,
+              target: event.target,
+              status: event.status,
+              summary: event.summary,
+              detail: event.detail,
+              duration_ms: event.duration_ms,
+              bytes: event.bytes,
+              output: event.output
+            }
+          };
+        }
+        if (event.type === "message" || event.content) {
+          return {
+            ...base,
+            type: "message",
+            role: event.role === "user" ? "user" : "assistant",
+            content: event.content || "",
+            status: "sent"
+          };
+        }
+        return null;
+      }
+
+      async function pollEventsOnce() {
+        if (state.pollInFlight) return;
+        state.pollInFlight = true;
+        try {
+          const query = new URLSearchParams({ after: state.cursor, limit: "100" });
+          const data = await apiFetch(`${AGENT_API.events}?${query.toString()}`);
+          state.bridgeApiAvailable = true;
+          if (data.cursor !== undefined) saveCursor(data.cursor);
+          const events = Array.isArray(data.events) ? data.events : [];
+          let added = false;
+          for (const event of events) {
+            const normalized = normalizeIncomingEvent(event);
+            if (normalized) {
+              addMessage(normalized, { preserveScroll: true });
+              added = true;
+            }
+          }
+          setMode(state.polling ? "live" : "paused");
+          if (added) scrollToBottom();
+        } catch (error) {
+          if (isMissingEndpoint(error)) {
+            state.bridgeApiAvailable = false;
+            setMode(state.polling ? "preview" : "paused");
+          } else if (state.bridgeApiAvailable !== false) {
+            setMode(state.polling ? "offline" : "paused", `轮询模式 · ${error.message || "无法连接 Bridge"}`);
+          } else {
+            setMode(state.polling ? "preview" : "paused");
+          }
+        } finally {
+          state.pollInFlight = false;
+        }
+      }
+
+      function schedulePoll(delay = 1800) {
+        window.clearTimeout(state.pollTimer);
+        if (!state.polling) return;
+        const interval = state.bridgeApiAvailable === false ? 8000 : delay;
+        state.pollTimer = window.setTimeout(async () => {
+          await pollEventsOnce();
+          schedulePoll(state.bridgeApiAvailable === false ? 8000 : 1800);
+        }, interval);
+        updatePollingLabel();
+      }
+
+      function updatePollingLabel() {
+        dom.pollStatus.textContent = state.polling ? (state.pollInFlight ? "拉取中" : "运行中") : "已暂停";
+        dom.cursorValue.textContent = state.cursor;
+        dom.pauseButton.textContent = state.polling ? "暂停轮询" : "恢复轮询";
+      }
+
+      async function refreshBridgeStatus() {
+        try {
+          const data = await apiFetch(AGENT_API.status);
+          state.status = data;
+          dom.deviceName.textContent = data.device_name || "-";
+          dom.tunnelStatus.textContent = data.tunnel ? `${data.tunnel.mode || "-"} / ${data.tunnel.status || "-"}` : "-";
+          renderRoots(data.tokens || []);
+          renderAudit(data.recent_audit || []);
+          return true;
+        } catch (_) {
+          if (!state.status) {
+            dom.deviceName.textContent = "预览设备";
+            dom.tunnelStatus.textContent = "未连接";
+            renderRoots([]);
+            renderAudit([]);
+          }
+          return false;
+        }
+      }
+
+      function renderRoots(tokens) {
+        dom.rootsList.textContent = "";
+        const roots = [];
+        for (const token of tokens) {
+          for (const root of token.roots || []) {
+            roots.push({ ...root, tokenName: token.name || token.id || "token" });
+          }
+        }
+        dom.rootsEmpty.hidden = roots.length > 0;
+        for (const root of roots.slice(0, 8)) {
+          const item = el("li", "root-item");
+          const title = el("strong");
+          title.appendChild(el("span", "", root.alias || "workspace"));
+          title.appendChild(el("span", "mini-badge", root.read_only ? "只读" : "可写"));
+          item.appendChild(title);
+          item.appendChild(el("span", "", root.path || "-"));
+          dom.rootsList.appendChild(item);
+        }
+      }
+
+      function renderAudit(entries) {
+        dom.auditList.textContent = "";
+        dom.auditEmpty.hidden = entries.length > 0;
+        for (const entry of entries.slice(0, 10)) {
+          const item = el("li", "audit-item");
+          const dot = el("span", `audit-dot ${String(entry.status || "").toLowerCase()}`);
+          const main = el("div", "audit-main");
+          const title = el("strong");
+          title.appendChild(el("span", "", `${entry.action || "op"} · ${entry.status || "-"}`));
+          title.appendChild(el("span", "", `${entry.duration_ms || 0}ms`));
+          main.appendChild(title);
+          main.appendChild(el("span", "", entry.target || "-"));
+          item.appendChild(dot);
+          item.appendChild(main);
+          dom.auditList.appendChild(item);
+        }
+      }
+
+      async function copyConnectionInfo() {
+        await refreshBridgeStatus();
+        const tunnelUrl = state.status && state.status.tunnel && state.status.tunnel.public_url;
+        const token = state.token || (state.status && state.status.tokens && state.status.tokens[0] && state.status.tokens[0].secret) || "";
+        const lines = [
+          "使用 GeminiLink Agent Bridge 连接我的本地工作区：",
+          `- GEMINILINK_URL: ${tunnelUrl || state.baseUrl}`,
+          `- GEMINILINK_TOKEN: ${token || "<未配置>"}`,
+          `- 设备名: ${(state.status && state.status.device_name) || dom.deviceName.textContent || "local"}`,
+          "- 协议: polling-v1 (/api/agent/messages + /api/agent/events)"
+        ];
+        try {
+          await navigator.clipboard.writeText(lines.join("\n"));
+          dom.copyButton.textContent = "已复制";
+        } catch (_) {
+          window.prompt("复制以下连接信息：", lines.join("\n"));
+        } finally {
+          window.setTimeout(() => { dom.copyButton.textContent = "复制连接信息"; }, 1400);
+        }
+      }
+
+      function clearConversation() {
+        if (!state.messages.length) return;
+        const confirmed = window.confirm("清空本地会话时间线？这不会影响 Agent 或远端事件。");
+        if (!confirmed) return;
+        state.messages = [];
+        saveMessages();
+        renderMessages();
+      }
+
+      function bindEvents() {
+        dom.composer.addEventListener("submit", (event) => {
+          event.preventDefault();
+          sendCurrentMessage();
+        });
+
+        dom.composerInput.addEventListener("input", autosizeComposer);
+        dom.composerInput.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+            event.preventDefault();
+            sendCurrentMessage();
+          }
+        });
+
+        document.querySelectorAll("[data-prompt]").forEach((button) => {
+          button.addEventListener("click", () => {
+            dom.composerInput.value = button.dataset.prompt || "";
+            autosizeComposer();
+            dom.composerInput.focus();
+          });
+        });
+
+        dom.pauseButton.addEventListener("click", () => {
+          state.polling = !state.polling;
+          if (state.polling) {
+            setMode(state.bridgeApiAvailable === false ? "preview" : "checking");
+            schedulePoll(0);
+          } else {
+            window.clearTimeout(state.pollTimer);
+            setMode("paused");
+          }
+          updatePollingLabel();
+        });
+
+        dom.copyButton.addEventListener("click", copyConnectionInfo);
+        dom.clearButton.addEventListener("click", clearConversation);
+        dom.dismissDemoButton.addEventListener("click", () => {
+          state.demoDismissed = true;
+          localStorage.setItem(STORAGE_KEYS.dismissedDemo, "1");
+          dom.demoBanner.hidden = true;
+        });
+
+        dom.saveSettingsButton.addEventListener("click", async () => {
+          state.baseUrl = normalizeBaseUrl(dom.bridgeUrlInput.value) || defaultBaseUrl();
+          state.token = dom.bridgeTokenInput.value.trim();
+          localStorage.setItem(STORAGE_KEYS.baseUrl, state.baseUrl);
+          localStorage.setItem(STORAGE_KEYS.token, state.token);
+          state.bridgeApiAvailable = null;
+          setMode("checking");
+          await refreshBridgeStatus();
+          await pollEventsOnce();
+          schedulePoll(0);
+        });
+
+        dom.testConnectionButton.addEventListener("click", async () => {
+          dom.testConnectionButton.disabled = true;
+          dom.testConnectionButton.textContent = "测试中...";
+          const ok = await refreshBridgeStatus();
+          await pollEventsOnce();
+          dom.testConnectionButton.textContent = ok || state.mode === "live" ? "连接正常" : "未连接";
+          window.setTimeout(() => {
+            dom.testConnectionButton.disabled = false;
+            dom.testConnectionButton.textContent = "测试连接";
+          }, 1400);
+        });
+
+        dom.menuButton.addEventListener("click", () => document.body.classList.add("sidebar-open"));
+        dom.sidebarScrim.addEventListener("click", () => document.body.classList.remove("sidebar-open"));
+
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden && state.polling) {
+            refreshBridgeStatus();
+            schedulePoll(0);
+          }
+        });
+      }
+
+      function initializeSettings() {
+        dom.bridgeUrlInput.value = state.baseUrl;
+        dom.bridgeTokenInput.value = state.token;
+        dom.cursorValue.textContent = state.cursor;
+      }
+
+      async function boot() {
+        initializeSettings();
+        bindEvents();
+        autosizeComposer();
+        renderMessages();
+        updatePollingLabel();
+        setMode("checking");
+        await refreshBridgeStatus();
+        window.setInterval(refreshBridgeStatus, 5000);
+        schedulePoll(0);
+        dom.composerInput.focus();
+      }
+
+      boot();
+    })();
   </script>
 </body>
 </html>
