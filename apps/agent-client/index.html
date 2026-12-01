@@ -5,6 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#6d28d9" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12031f" />
+    <script>
+      (function () {
+        var media = window.matchMedia("(prefers-color-scheme: dark)");
+        var apply = function () {
+          document.documentElement.classList.toggle("dark", media.matches);
+        };
+        apply();
+        media.addEventListener("change", apply);
+      })();
+    </script>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23080c12'/%3E%3Cpath d='M32 18v28M18 32h28' stroke='%237c8cff' stroke-width='7' stroke-linecap='round'/%3E%3C/svg%3E" />
     <title>GeminiLink Agent Bridge</title>
   </head>

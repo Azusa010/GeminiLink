@@ -2,13 +2,14 @@ import { createSignal, onCleanup, Show } from "solid-js"
 import "./App.css"
 
 import { AGENT_API, apiFetch, configureNativeBridge, createRecentEventCache, defaultBaseUrl, isMissingEndpoint, normalizeBaseUrl, nowIso, uid } from "@ui/lib/bridge"
+import { consoleDescription, consoleLabel } from "@ui/lib/consoleCopy"
 import type { BridgeConfig, BridgeMode, BridgeStatus, ChatItem } from "@ui/lib/types"
 import { ChatTimeline } from "./components/ChatTimeline"
 import { Composer } from "./components/Composer"
 import { Inspector } from "./components/Inspector"
 import { ConnectionWizard } from "./components/ConnectionWizard"
 import { SettingsDialog } from "./components/SettingsDialog"
-import { Sidebar } from "./components/Sidebar"
+import { OperationsSummary, Sidebar } from "./components/Sidebar"
 import { StatusPill } from "./components/StatusPill"
 import { Button } from "@ui/components/ui/button"
 
@@ -80,26 +81,6 @@ function toChatItem(raw: unknown): ChatItem | null {
     }
   }
   return null
-}
-
-function consoleLabel(mode: BridgeMode) {
-  return {
-    live: "Live Agent",
-    preview: "Preview Agent",
-    offline: "Bridge Offline",
-    paused: "Polling Paused",
-    checking: "Checking Bridge",
-  }[mode]
-}
-
-function consoleDescription(mode: BridgeMode) {
-  return {
-    live: "Gemini 正在通过 polling bridge 处理 workspace 里的变更。",
-    preview: "Agent API 尚未接入，当前展示本地预览事件。",
-    offline: "Bridge 当前不可达；恢复后事件流会自动继续同步。",
-    paused: "轮询已暂停，恢复后继续接收 Agent 事件。",
-    checking: "正在检查 Bridge 连接和 agent 事件流。",
-  }[mode]
 }
 
 function App() {
@@ -346,30 +327,31 @@ function App() {
 
   return (
     <div class="editorial-app h-screen overflow-hidden font-sans antialiased">
-      <div class="relative z-10 flex h-full flex-col">
-        <header class="flex h-[72px] shrink-0 items-center justify-between px-5 sm:px-8">
-          <div class="flex min-w-0 items-center gap-3">
-            <div class="brand-gradient grid size-10 place-items-center rounded-full border-2 border-white/80 shadow-[4px_5px_0_rgba(0,0,0,.25)]">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="white" aria-hidden="true"><path d="M12 2c.7 5.2 2.1 6.5 10 7-7.9.5-9.3 1.8-10 7-.7-5.2-2.1-6.5-10-7 7.9-.5 9.3-1.8 10-7Z" /></svg>
+      <div class="relative z-10 flex h-full min-h-0 flex-col">
+        <header class="flex h-[72px] shrink-0 items-center justify-between gap-3 px-4 min-[980px]:px-5 xl:px-8">
+          <div class="flex min-w-0 flex-1 items-center gap-3">
+            <div class="brand-gradient grid size-10 shrink-0 place-items-center rounded-full border-2 border-white/80 text-white shadow-[4px_5px_0_rgba(0,0,0,.25)]">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c.7 5.2 2.1 6.5 10 7-7.9.5-9.3 1.8-10 7-.7-5.2-2.1-6.5-10-7 7.9-.5 9.3-1.8 10-7Z" /></svg>
             </div>
             <div class="min-w-0">
-              <div class="text-lg font-black tracking-tight text-white">GeminiLink</div>
-              <div class="hidden truncate font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white/55 sm:block">{config().baseUrl}</div>
+              <div class="truncate text-lg font-black tracking-tight text-white">GeminiLink</div>
+              <div class="hidden truncate font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white/70 sm:block">{config().baseUrl}</div>
             </div>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex shrink-0 items-center gap-2">
             <Button variant="ghost" size="sm" class="editorial-button h-9 px-3 text-xs font-black" onClick={togglePaused}>{paused() ? "恢复轮询" : "暂停轮询"}</Button>
             <Button variant="ghost" size="sm" class="editorial-button hidden h-9 px-3 text-xs font-black sm:inline-flex" onClick={reconnect}>重新连接</Button>
-            <Button variant="ghost" size="sm" class="editorial-button h-9 px-3 text-xs font-black lg:hidden" onClick={() => setOpsOpen(true)}>运维信息</Button>
+            <Button variant="ghost" size="sm" class="editorial-button h-9 px-3 text-xs font-black min-[980px]:hidden" onClick={() => setOpsOpen(true)}>运维信息</Button>
             <ConnectionWizard config={config()} onSave={saveConfig} onReconnect={reconnect} />
             <SettingsDialog config={config()} onSave={saveConfig} onReconnect={reconnect} />
           </div>
         </header>
 
-        <div class="grid min-h-0 flex-1 gap-6 px-5 pb-6 sm:px-8 lg:grid-cols-[minmax(310px,0.82fr)_minmax(560px,1.18fr)] lg:pb-8">
-          <div class="hidden min-h-0 flex-col gap-4 lg:flex">
+        <div class="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-3 px-4 pb-4 min-[980px]:grid-cols-[minmax(260px,0.84fr)_minmax(0,1.16fr)] min-[980px]:gap-4 min-[980px]:px-5 min-[980px]:pb-5 xl:gap-6 xl:px-8 xl:pb-7">
+          <div data-operations-column class="ops-column hidden min-h-0 min-w-0 flex-col gap-3 min-[980px]:flex">
+            <OperationsSummary mode={mode()} status={status()} cursor={cursor()} polling={!paused()} />
             <Sidebar mode={mode()} status={status()} cursor={cursor()} polling={!paused()} />
-            <Inspector status={status()} mode={mode()} />
+            <Inspector status={status()} mode={mode()} cursor={cursor()} polling={!paused()} />
           </div>
 
           <main class="hard-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[38px] bg-[var(--paper)] text-[var(--ink)]">
@@ -387,16 +369,17 @@ function App() {
         </div>
 
         <Show when={opsOpen()}>
-          <div class="fixed inset-0 z-50 bg-black/55 lg:hidden" onClick={() => setOpsOpen(false)}>
-            <div class="absolute right-0 top-0 h-full w-[min(430px,94vw)] overflow-y-auto border-l-2 border-[var(--line)] bg-[var(--paper)] p-4 text-[var(--ink)]" onClick={(event) => event.stopPropagation()}>
-              <div class="mb-3 flex items-center justify-between gap-3">
+          <div data-operations-drawer class="fixed inset-0 z-50 bg-black/55 min-[980px]:hidden" onClick={() => setOpsOpen(false)}>
+            <div class="absolute right-0 top-0 flex h-full w-[min(440px,94vw)] flex-col gap-3 overflow-y-auto border-l-2 border-[var(--line)] bg-[var(--paper)] p-4 text-[var(--ink)]" onClick={(event) => event.stopPropagation()}>
+              <div class="flex shrink-0 items-center justify-between gap-3">
                 <div>
                   <div class="editorial-mono text-[9px] font-black text-[var(--accent-2)]">OPERATIONS</div>
-                  <div class="editorial-display text-2xl font-extrabold">Bridge context</div>
+                  <div class="editorial-display text-2xl font-extrabold">运维信息</div>
                 </div>
                 <button type="button" class="editorial-button px-2.5 py-1.5 text-xs font-black" onClick={() => setOpsOpen(false)}>关闭</button>
               </div>
-              <Inspector status={status()} mode={mode()} class="max-h-none shadow-none" />
+              <OperationsSummary mode={mode()} status={status()} cursor={cursor()} polling={!paused()} />
+              <Inspector status={status()} mode={mode()} cursor={cursor()} polling={!paused()} class="max-h-none shadow-none" />
             </div>
           </div>
         </Show>

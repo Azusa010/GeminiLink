@@ -29,6 +29,26 @@
   --composer-text: #ffffff;
   --hero-text: #ffffff;
   --hero-muted: rgba(255, 255, 255, 0.76);
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper);
+  --card-foreground: var(--ink);
+  --popover: var(--paper);
+  --popover-foreground: var(--ink);
+  --primary: #4c1d95;
+  --primary-foreground: #fffaf2;
+  --secondary: var(--paper-soft);
+  --secondary-foreground: var(--ink);
+  --muted-foreground: var(--muted);
+  --accent-foreground: var(--ink);
+  --destructive: var(--bad);
+  --border: var(--line);
+  --input: var(--soft-line);
+  --ring: #5b21b6;
+  --sidebar: var(--paper);
+  --sidebar-foreground: var(--ink);
+  --sidebar-border: var(--line);
+  --sidebar-ring: #5b21b6;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -55,6 +75,10 @@
     --composer-text: #ffffff;
     --hero-text: #ffffff;
     --hero-muted: rgba(255, 255, 255, 0.7);
+    --primary: #ddd6fe;
+    --primary-foreground: #1b0a29;
+    --ring: #ddd6fe;
+    --sidebar-ring: #ddd6fe;
   }
 }
 
@@ -115,6 +139,16 @@ body {
   letter-spacing: -0.065em;
 }
 
+.ops-column {
+  container-type: inline-size;
+}
+
+.editorial-hero {
+  margin-top: 1.35rem;
+  font-size: clamp(1.85rem, 11cqi, 4.7rem);
+  line-height: 0.94;
+}
+
 .editorial-mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   letter-spacing: 0.12em;
@@ -150,7 +184,14 @@ body {
 }
 
 .brand-gradient {
-  background: linear-gradient(135deg, var(--accent), var(--accent-2) 58%, #4338ca);
+  color: #ffffff;
+  background: linear-gradient(135deg, #be185d 0%, #6d28d9 55%, #3730a3 100%);
+}
+
+[data-slot="button"][data-variant="ghost"]:not(.editorial-button):hover,
+[data-slot="button"][data-variant="outline"]:not(.editorial-button):hover {
+  background: var(--paper-soft);
+  color: var(--ink);
 }
 
 .editorial-button {

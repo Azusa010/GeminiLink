@@ -46,7 +46,7 @@ export function SettingsDialog(props: { config: BridgeConfig; onSave: (config: B
         <div class="flex justify-end gap-2 pt-2">
           <Button variant="outline" size="sm" class="editorial-button h-9 text-xs font-black" onClick={() => setOpen(false)}>取消</Button>
           <Button variant="secondary" size="sm" class="editorial-button h-9 text-xs font-black" onClick={() => { save(); props.onReconnect() }}>保存并重连</Button>
-          <Button size="sm" class="brand-gradient h-9 rounded-lg border-2 border-[var(--line)] text-xs font-black text-white" onClick={save}>保存</Button>
+          <Button size="sm" class="brand-gradient h-9 rounded-lg border-2 border-[var(--line)] text-xs font-black text-white shadow-[3px_4px_0_rgba(0,0,0,.35)]" onClick={save}>保存</Button>
         </div>
       </DialogContent>
     </Dialog>

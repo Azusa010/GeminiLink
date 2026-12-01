@@ -24,11 +24,16 @@ const backgrounds: Record<BridgeMode, string> = {
   paused: "color-mix(in srgb, var(--faint) 18%, var(--paper))",
 }
 
+export function statusSurface(mode: BridgeMode) {
+  return backgrounds[mode]
+}
+
 export function StatusPill(props: { mode: BridgeMode; class?: string }) {
   return (
     <span
+      data-field="status-pill"
       class={`inline-flex h-8 w-fit items-center gap-2 border-2 border-[var(--line)] px-2.5 text-[11px] font-black uppercase tracking-[0.08em] text-[var(--ink)] shadow-[3px_4px_0_var(--shadow)] ${props.class ?? ""}`}
-      style={{ background: backgrounds[props.mode] }}
+      style={{ background: statusSurface(props.mode) }}
     >
       <span class={`size-2 rounded-full ${dots[props.mode]}`} />
       {labels[props.mode]}
