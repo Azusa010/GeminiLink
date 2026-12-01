@@ -24,7 +24,10 @@ credentials*.json
 # ---------------------------------------------------------------
 geminilink-audit.jsonl
 geminilink-events.jsonl
+geminilink-events.jsonl.bak
 *.jsonl
+*.jsonl.bak
+*.geminilink.tmp.*
 *.log
 logs/
 

@@ -87,7 +87,7 @@ winget install --id Cloudflare.cloudflared
 
 `apps/agent-client` 中的 Tauri 桌面客户端使用 polling-v1 协议显示 ChatGPT 式时间线：客户端把用户消息写入 `/api/agent/messages`，再轮询 `/api/agent/events?after=<cursor>&limit=100`。Gemini Task 通过 `gemini-skill` 中的 CLI 轮询同一事件流、执行文件/命令操作，并用 `POST /api/agent/events` 把 assistant 回复和 operation 状态写回客户端。
 
-- 事件流写入本地 JSONL（默认 `geminilink-events.jsonl`，可用 `agent_event_log_path` 修改）。事件本身与审计日志一样是一行一条 JSON；文件首行另外记录下一次要分配的 cursor（`{"record":"cursor","next_seq":N}`）。内存和文件都只保留最近 1000 条；超出后丢弃最旧事件并重写日志。单条消息、operation 以及每次轮询的批量大小限制不变（默认 `limit=100`，最大 200 条，单批 768 KiB）。
+- 事件流写入本地 JSONL（默认 `geminilink-events.jsonl`，可用 `agent_event_log_path` 修改）。事件本身与审计日志一样是一行一条 JSON；文件首行另外记录下一次要分配的 cursor（`{"record":"cursor","next_seq":N}`）。内存和文件都只保留最近 1000 条。替换时先把当前文件改名为 `.bak`，再把写好的新文件就位；失败会恢复旧文件。现有日志读不出来时进程会退出，避免把历史覆盖成空流。写入失败时接口返回错误，cursor 不会前进。单条消息、operation 以及每次轮询的批量大小限制不变（默认 `limit=100`，最大 200 条，单批 768 KiB）。
 - 服务重启后从该文件恢复最近 1000 条事件。cursor 从已分配的最大序号之后继续递增，已持有旧 cursor 的客户端会继续收到更新的事件。桌面客户端从 `after=0` 重新轮询时会收到这段最近会话并重建时间线。保留窗口已经滑过客户端 cursor 时，响应里的 `reset` 为 true，并带回仍保留的事件。
 - cursor 是单调递增整数；响应包含 `has_more`、`reset`、`oldest_cursor` 和 `latest_cursor`。`after=latest` 用于新 Agent 跳过已保留的历史，避免把旧指令当作新任务执行。
 - 事件和批量响应都有大小上限，operation 的 `output/detail/summary` 会自动截断，避免单批响应超过桌面客户端代理限制。

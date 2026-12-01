@@ -96,10 +96,18 @@ async fn main() {
         status: "initializing".to_string(),
     }));
 
+    let agent = match AgentStore::open(cfg.agent_event_log_path.clone()) {
+        Ok(agent) => agent,
+        Err(err) => {
+            eprintln!("Failed to load agent event log: {err}");
+            std::process::exit(1);
+        }
+    };
+
     let state = Arc::new(AppState {
         audit: AuditLogger::new(cfg.audit_log_path.clone()),
         exec: ExecManager::new(),
-        agent: AgentStore::open(cfg.agent_event_log_path.clone()),
+        agent,
         tunnel: tunnel_state.clone(),
         config: cfg,
     });
