@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { BridgeHttpError, isMissingEndpoint, normalizeBaseUrl } from "./bridge"
+import { BridgeHttpError, createRecentEventCache, isMissingEndpoint, normalizeBaseUrl } from "./bridge"
 
 describe("normalizeBaseUrl", () => {
   it("adds http to schemeless local addresses", () => {
@@ -15,5 +15,17 @@ describe("isMissingEndpoint", () => {
   it("recognizes unimplemented agent endpoints", () => {
     expect(isMissingEndpoint(new BridgeHttpError("missing", 404))).toBe(true)
     expect(isMissingEndpoint(new BridgeHttpError("unauthorized", 401))).toBe(false)
+  })
+})
+
+describe("createRecentEventCache", () => {
+  it("deduplicates keys and evicts the oldest entries", () => {
+    const cache = createRecentEventCache(2)
+    expect(cache.add("a")).toBe(true)
+    expect(cache.add("a")).toBe(false)
+    cache.add("b")
+    cache.add("c")
+    expect(cache.size()).toBe(2)
+    expect(cache.add("a")).toBe(true)
   })
 })

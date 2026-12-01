@@ -46,6 +46,19 @@ fn parse_method(method: &str) -> Result<reqwest::Method, String> {
     }
 }
 
+fn validate_configured_origin(configured: Option<&str>, origin: &str) -> Result<(), String> {
+    match configured {
+        Some(configured) if configured == origin => Ok(()),
+        Some(_) => Err("Bridge origin does not match the configured endpoint".into()),
+        None => Err("Bridge endpoint is not configured".into()),
+    }
+}
+
+// This origin check prevents accidental requests to a different bridge after the
+// user changes settings. It is not an XSS security boundary: renderer code can
+// invoke configure_bridge and bridge_request with the same privileges. XSS
+// exposure is instead reduced by the production CSP and the narrow path/method
+// allowlists. A stronger boundary needs native-owned configuration storage.
 #[tauri::command]
 fn configure_bridge(base_url: String) -> Result<(), String> {
     let origin = normalize_origin(&base_url)?;
@@ -71,9 +84,7 @@ async fn bridge_request(
         .map_err(|_| "Bridge state lock failed".to_string())?
         .clone()
         .ok_or_else(|| "Bridge endpoint is not configured".to_string())?;
-    if configured != origin {
-        return Err("Bridge origin does not match the configured endpoint".into());
-    }
+    validate_configured_origin(configured.as_deref(), &origin)?;
 
     let method = parse_method(&method)?;
     let url = format!("{}{}", origin, path);
@@ -147,5 +158,18 @@ mod tests {
         assert!(parse_method("GET").is_ok());
         assert!(parse_method("POST").is_ok());
         assert!(parse_method("DELETE").is_err());
+    }
+
+    #[test]
+    fn configured_origin_mismatch_is_rejected() {
+        assert!(
+            validate_configured_origin(Some("http://127.0.0.1:18790"), "http://127.0.0.1:18790")
+                .is_ok()
+        );
+        assert!(
+            validate_configured_origin(Some("http://127.0.0.1:18790"), "http://evil.example")
+                .is_err()
+        );
+        assert!(validate_configured_origin(None, "http://127.0.0.1:18790").is_err());
     }
 }

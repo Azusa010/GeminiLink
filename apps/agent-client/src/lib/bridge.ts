@@ -86,6 +86,30 @@ export function isMissingEndpoint(error: unknown) {
   return error instanceof BridgeHttpError && (error.status === 404 || error.status === 405 || error.status === 501)
 }
 
+export function createRecentEventCache(limit = 500) {
+  const keys = new Set<string>()
+  const order: string[] = []
+  return {
+    add(key: string) {
+      if (keys.has(key)) return false
+      keys.add(key)
+      order.push(key)
+      while (order.length > limit) {
+        const oldest = order.shift()
+        if (oldest) keys.delete(oldest)
+      }
+      return true
+    },
+    clear() {
+      keys.clear()
+      order.length = 0
+    },
+    size() {
+      return keys.size
+    },
+  }
+}
+
 export function uid(prefix: string) {
   if (crypto.randomUUID) return `${prefix}_${crypto.randomUUID()}`
   return `${prefix}_${Date.now()}_${Math.random().toString(16).slice(2)}`

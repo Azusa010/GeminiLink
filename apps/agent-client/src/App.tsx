@@ -1,7 +1,7 @@
-import { createSignal, onCleanup, untrack } from "solid-js"
+import { createSignal, onCleanup } from "solid-js"
 import "./App.css"
 
-import { AGENT_API, apiFetch, configureNativeBridge, defaultBaseUrl, isMissingEndpoint, normalizeBaseUrl, nowIso, uid } from "@ui/lib/bridge"
+import { AGENT_API, apiFetch, configureNativeBridge, createRecentEventCache, defaultBaseUrl, isMissingEndpoint, normalizeBaseUrl, nowIso, uid } from "@ui/lib/bridge"
 import type { BridgeConfig, BridgeMode, BridgeStatus, ChatItem } from "@ui/lib/types"
 import { ChatTimeline } from "./components/ChatTimeline"
 import { Composer } from "./components/Composer"
@@ -92,7 +92,7 @@ function App() {
   let timer: number | undefined
   let previewSeeded = false
   let pollingInFlight = false
-  const seenEvents = new Set<string>()
+  const seenEvents = createRecentEventCache()
 
   function patchItem(id: string, patch: Partial<ChatItem>) {
     setItems((list) => list.map((item) => item.id === id ? { ...item, ...patch } : item))
@@ -139,13 +139,22 @@ function App() {
     }
   }
 
-  function eventKey(raw: unknown) {
-    if (raw && typeof raw === "object" && "id" in raw) return `${config().baseUrl}:id:${String((raw as { id: unknown }).id)}`
-    return `${config().baseUrl}:event:${JSON.stringify(raw)}`
+  function hashText(value: string) {
+    let hash = 5381
+    for (let index = 0; index < value.length; index += 1) hash = ((hash << 5) + hash + value.charCodeAt(index)) >>> 0
+    return hash.toString(36)
   }
 
-  async function pollOnce(): Promise<"live" | "preview" | "error"> {
-    if (paused()) return "error"
+  function eventKey(raw: unknown) {
+    if (raw && typeof raw === "object" && "id" in raw) return `${config().baseUrl}:id:${String((raw as { id: unknown }).id)}`
+    const serialized = JSON.stringify(raw)
+    return `${config().baseUrl}:event:${serialized.length}:${hashText(serialized)}`
+  }
+
+  type PollResult = { kind: "live" | "preview" | "error"; message?: string }
+
+  async function pollOnce(): Promise<PollResult> {
+    if (paused()) return { kind: "error" }
     try {
       const data = await apiFetch<{ cursor?: string | number; events?: unknown[] }>(
         config(),
@@ -153,18 +162,14 @@ function App() {
       )
       if (data.cursor !== undefined) setCursor(String(data.cursor))
       const converted = (data.events || [])
-        .filter((raw) => {
-          const key = eventKey(raw)
-          if (seenEvents.has(key)) return false
-          seenEvents.add(key)
-          return true
-        })
+        .filter((raw) => seenEvents.add(eventKey(raw)))
         .map(toChatItem)
         .filter((item): item is ChatItem => Boolean(item))
       if (converted.length) setItems((list) => [...list, ...converted])
-      return "live"
+      return { kind: "live" }
     } catch (error) {
-      return isMissingEndpoint(error) ? "preview" : "error"
+      const message = error instanceof Error ? error.message : String(error)
+      return { kind: isMissingEndpoint(error) ? "preview" : "error", message }
     }
   }
 
@@ -174,11 +179,11 @@ function App() {
     try {
       await refreshStatus()
       const result = await pollOnce()
-      if (result === "live") enterLive()
-      else if (result === "preview") enterPreview()
+      if (result.kind === "live") enterLive()
+      else if (result.kind === "preview") enterPreview()
       else {
         setMode("offline")
-        setNotice("无法连接 Bridge。请确认 geminilink 正在运行，并检查 URL/token。")
+        setNotice(result.message ? `Bridge 同步失败：${result.message}` : "无法连接 Bridge。请确认 geminilink 正在运行，并检查 URL/token。")
       }
     } finally {
       pollingInFlight = false
@@ -196,13 +201,20 @@ function App() {
     timer = window.setInterval(() => void pollCycle(), 2000)
   }
 
+  async function configureAndStart() {
+    try {
+      await configureNativeBridge(config())
+    } catch (error) {
+      setMode("offline")
+      setNotice(`Bridge 配置无效：${error instanceof Error ? error.message : String(error)}`)
+    }
+    startPolling()
+  }
+
   function reconnect() {
     setMode("checking")
     setNotice("")
-    void (async () => {
-      await configureNativeBridge(config())
-      startPolling()
-    })()
+    void configureAndStart()
   }
 
   function saveConfig(next: BridgeConfig) {
@@ -213,7 +225,10 @@ function App() {
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
     setConfig(normalized)
-    void configureNativeBridge(normalized)
+    void configureNativeBridge(normalized).catch((error: unknown) => {
+      setMode("offline")
+      setNotice(`Bridge 配置无效：${error instanceof Error ? error.message : String(error)}`)
+    })
   }
 
   async function sendMessage(content: string) {
@@ -275,10 +290,7 @@ function App() {
     }
   }
 
-  void (async () => {
-    await configureNativeBridge(untrack(() => config()))
-    startPolling()
-  })()
+  void configureAndStart()
   onCleanup(() => stopPolling())
 
   return (
