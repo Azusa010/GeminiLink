@@ -39,3 +39,34 @@ jobs:
         with:
           name: geminilink-windows-x86_64
           path: dist/geminilink-windows-x86_64.zip
+
+  agent-client:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/agent-client
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/agent-client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check frontend
+        run: npx tsc --noEmit
+
+      - name: Test frontend
+        run: npm test
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Test Tauri Rust crate
+        run: cargo test --manifest-path src-tauri/Cargo.toml
